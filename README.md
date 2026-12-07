@@ -43,5 +43,9 @@ Official Live Cricket Scoreboard and Match Management Platform for **ECLAT Engin
 
 ## Production Deployment & Custom Domain
 
+- **Production URL:** `https://eclat-cricket-live.vercel.app`
+- **Admin Login URL:** `https://eclat-cricket-live.vercel.app/admin/login`
+- **Custom Domain Target:** `cricket.eclatengineering.com`
+
 Every push to `main` on GitHub automatically triggers a Vercel production build and deployment.
-To bind `cricket.eclatengineering.com`, add the CNAME / A DNS records provided in Vercel Project → Settings → Domains.
+To bind `cricket.eclatengineering.com`, add the TXT verification and CNAME DNS records provided in Vercel Project → Settings → Domains.
