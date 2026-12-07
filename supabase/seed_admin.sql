@@ -1,5 +1,5 @@
 -- Helper SQL for promoting an existing Supabase Auth user to ECLAT Admin
--- Usage: Replace 'admin@eclatengineering.com' with your Supabase Auth user email and run in Supabase SQL Editor.
+-- Usage: Run in Supabase SQL Editor after signing up chinnapearbathula@gmail.com via /admin/login or Supabase Auth.
 
 insert into public.users (id, email, full_name, role)
 select
@@ -8,7 +8,7 @@ select
   coalesce(au.raw_user_meta_data ->> 'full_name', 'ECLAT Match Admin'),
   'admin'
 from auth.users au
-where lower(au.email) = lower('admin@eclatengineering.com')
+where lower(au.email) = lower('chinnapearbathula@gmail.com')
 on conflict (id) do update
   set role = 'admin',
       email = excluded.email;
