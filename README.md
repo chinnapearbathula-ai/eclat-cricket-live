@@ -1,0 +1,47 @@
+# ECLAT Cricket Live Score Website
+
+Official Live Cricket Scoreboard and Match Management Platform for **ECLAT Engineering Consultants — Annual Day Sports Event**.
+
+## Tech Stack
+
+- **Frontend:** Next.js 15 (App Router) + TypeScript + Tailwind CSS
+- **Backend & Database:** Supabase PostgreSQL + Supabase Auth + Supabase Realtime
+- **Exports:** Client-side PDF (`jspdf` + `jspdf-autotable`) and multi-sheet Excel (`.xlsx`)
+- **Testing:** Vitest unit & MCC Laws scoring engine test suite
+- **Hosting & CI/CD:** GitHub (`main`) → Vercel automatic production deployments
+
+## Key Features
+
+- **Public Live Website (No Login Required):**
+  - Home, Live Matches, Upcoming Matches, Completed Matches, Match Details, Full Scorecard, Player Statistics, Tournament Fixtures, Points Table, and Results.
+  - Real-time score, batter/bowler stats, current over, commentary, and status updates via Supabase Realtime.
+  - Zero dummy data — displays official "No Match Started Yet" event banner until Admin creates and starts matches.
+- **Secure Admin Control Center (`/admin`):**
+  - Supabase Auth + `public.users` role verification (`admin` / `scorer`) and Row Level Security.
+  - Create, edit, and delete teams, players (with employee IDs), and matches.
+  - Configurable overs (5, 10, 15, 20, 25, 50, or custom), configurable players per team (2–15), and 1 or 2 innings per team.
+  - Squad selection (Playing XI, Captain, Wicketkeeper, Substitutes), Toss, Start/Pause/Resume/Finish match controls.
+  - Ball-by-ball MCC Laws scoring engine with Wide, No Ball, Bye, Leg Bye, Penalty runs, all dismissal types, dedicated **MCC Law 36 LBW Umpire Review** modal, Undo Last Ball, and Ball Correction.
+
+## Local Setup
+
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Copy environment template and fill in your Supabase keys:
+   ```bash
+   cp .env.example .env.local
+   ```
+3. Run Supabase migrations (`supabase/migrations/20261207000001_initial_schema.sql` and `20261207000002_rls_and_realtime.sql`) in your Supabase project.
+4. Create an Auth user in Supabase and run `supabase/seed_admin.sql` (replacing the email) to grant `admin` role.
+5. Run tests and development server:
+   ```bash
+   npm test
+   npm run dev
+   ```
+
+## Production Deployment & Custom Domain
+
+Every push to `main` on GitHub automatically triggers a Vercel production build and deployment.
+To bind `cricket.eclatengineering.com`, add the CNAME / A DNS records provided in Vercel Project → Settings → Domains.
