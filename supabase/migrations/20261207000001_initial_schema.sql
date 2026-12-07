@@ -305,6 +305,7 @@ create index if not exists idx_audit_logs_created on public.audit_logs(created_a
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   new.updated_at = now();
