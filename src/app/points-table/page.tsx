@@ -1,6 +1,5 @@
 import { Trophy } from "lucide-react";
 import { getPointsTable } from "@/lib/supabase/queries";
-import { ExportPointsTableButton } from "@/components/cricket/ReportExportButtons";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +18,6 @@ export default async function PointsTablePage() {
             Points Table
           </h1>
         </div>
-        {rows.length > 0 && <ExportPointsTableButton rows={rows} />}
       </div>
 
       {rows.length === 0 ? (

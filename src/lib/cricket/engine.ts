@@ -63,6 +63,7 @@ export interface ComputedInningsState {
   wickets: number;
   legalBalls: number;
   oversDisplay: string;
+  oversLimit: number;
   extrasTotal: number;
   extrasWides: number;
   extrasNoBalls: number;
@@ -144,6 +145,31 @@ export function calculateStrikeRate(runs: number, ballsFaced: number): number {
   return round2((runs / ballsFaced) * 100);
 }
 
+export function getInningsOversLimit(
+  match: Match,
+  innings: Pick<MatchInnings, "innings_number" | "overs_limit">
+): number {
+  const fromInnings = innings.overs_limit;
+  if (typeof fromInnings === "number" && fromInnings >= 1) {
+    return fromInnings;
+  }
+  const fromMap = match.innings_overs?.[String(innings.innings_number)];
+  if (typeof fromMap === "number" && fromMap >= 1) {
+    return fromMap;
+  }
+  return match.overs_per_innings;
+}
+
+export function getTeamPlayersCount(match: Match, teamId: string): number {
+  if (teamId === match.team_a_id && typeof match.team_a_players_count === "number") {
+    return match.team_a_players_count;
+  }
+  if (teamId === match.team_b_id && typeof match.team_b_players_count === "number") {
+    return match.team_b_players_count;
+  }
+  return match.players_per_team;
+}
+
 export function calculateEconomy(runsConceded: number, legalBalls: number): number {
   if (legalBalls <= 0) return 0;
   return round2((runsConceded / legalBalls) * 6);
@@ -166,10 +192,13 @@ export function buildValidatedBallEvent(params: {
     throw new Error("Cannot score a ball on a completed innings.");
   }
 
-  const maxLegalBalls = match.overs_per_innings * 6;
+  const inningsOversLimit = getInningsOversLimit(match, innings);
+  const maxLegalBalls = inningsOversLimit * 6;
   const currentLegalBalls = activeBalls.filter((b) => b.is_legal_delivery).length;
   if (currentLegalBalls >= maxLegalBalls && input.extraType !== "penalty") {
-    throw new Error("Maximum overs for this innings have already been bowled.");
+    throw new Error(
+      `Maximum ${inningsOversLimit} overs for Innings ${innings.innings_number} have already been bowled.`
+    );
   }
 
   if (!input.strikerId || !input.nonStrikerId || !input.bowlerId) {
@@ -721,8 +750,10 @@ export function recomputeInningsState(params: {
     partnerships.push(currentPartnership);
   }
 
-  const maxWickets = Math.max(1, match.players_per_team - 1);
-  const maxLegalBalls = match.overs_per_innings * 6;
+  const teamPlayersCount = getTeamPlayersCount(match, innings.batting_team_id);
+  const maxWickets = Math.max(1, teamPlayersCount - 1);
+  const oversLimit = getInningsOversLimit(match, innings);
+  const maxLegalBalls = oversLimit * 6;
   const targetAchieved =
     innings.target_runs !== null && totalRuns >= innings.target_runs;
   const allOut = wickets >= maxWickets;
@@ -757,6 +788,7 @@ export function recomputeInningsState(params: {
     wickets,
     legalBalls,
     oversDisplay: formatOvers(legalBalls),
+    oversLimit,
     extrasTotal,
     extrasWides,
     extrasNoBalls,
@@ -837,7 +869,8 @@ export function evaluateMatchResult(params: {
     const secondTeamName = teamNames[inn2.batting_team_id] ?? "Team B";
 
     if (inn2.total_runs > inn1.total_runs) {
-      const wicketsRemaining = Math.max(1, match.players_per_team - 1 - inn2.wickets);
+      const battingPlayers = getTeamPlayersCount(match, inn2.batting_team_id);
+      const wicketsRemaining = Math.max(1, battingPlayers - 1 - inn2.wickets);
       return {
         winnerTeamId: inn2.batting_team_id,
         winMarginType: "wickets",
@@ -879,7 +912,10 @@ export function evaluateMatchResult(params: {
     };
   }
 
-  const maxWickets = Math.max(1, match.players_per_team - 1);
+  const maxWickets = Math.max(
+    1,
+    getTeamPlayersCount(match, lastInnings.batting_team_id) - 1
+  );
   const teamAInningsCount = innings.filter((i) => i.batting_team_id === match.team_a_id).length;
   const teamBInningsCount = innings.filter((i) => i.batting_team_id === match.team_b_id).length;
 

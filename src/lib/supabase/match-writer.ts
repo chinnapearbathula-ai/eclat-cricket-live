@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   evaluateMatchResult,
+  getInningsOversLimit,
+  getTeamPlayersCount,
   recomputeInningsState,
 } from "@/lib/cricket/engine";
 import type { BallEvent, Match, MatchInnings, Player } from "@/types/cricket";
@@ -254,8 +256,9 @@ export async function recomputePointsTable(
     for (const inn of mInnings) {
       const bat = stats.get(inn.batting_team_id);
       const bowl = stats.get(inn.bowling_team_id);
-      const maxBalls = m.overs_per_innings * 6;
-      const isAllOut = inn.wickets >= Math.max(1, m.players_per_team - 1);
+      const maxBalls = getInningsOversLimit(m, inn) * 6;
+      const batPlayers = getTeamPlayersCount(m, inn.batting_team_id);
+      const isAllOut = inn.wickets >= Math.max(1, batPlayers - 1);
       // ICC NRR rule: if a team is bowled out, use full quota of overs
       const effectiveBalls = isAllOut ? maxBalls : inn.legal_balls;
 

@@ -2,24 +2,35 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Award, Download, FileSpreadsheet, FileText } from "lucide-react";
+import { ArrowLeft, Award, Radio, Shield } from "lucide-react";
 import { useRealtimeMatch } from "./RealtimeMatchProvider";
-import { recomputeInningsState } from "@/lib/cricket/engine";
 import {
-  exportScorecardExcel,
-  exportScorecardPdf,
-} from "@/lib/export/scorecard-export";
+  getInningsOversLimit,
+  recomputeInningsState,
+} from "@/lib/cricket/engine";
+import { computeMatchSituation } from "@/lib/cricket/match-situation";
 import { formatMatchDate } from "@/lib/utils";
 
-export function FullScorecardClient() {
-  const { bundle } = useRealtimeMatch();
+interface FullScorecardClientProps {
+  isAdminView?: boolean;
+}
+
+export function FullScorecardClient({
+  isAdminView = false,
+}: FullScorecardClientProps) {
+  const { bundle, connectionState } = useRealtimeMatch();
   const { match, innings, ballEvents, playersById, teamsById } = bundle;
   const [selectedInningsId, setSelectedInningsId] = useState<string>(
-    innings[0]?.id ?? ""
+    innings.find((i) => i.innings_number === match.current_innings_number)?.id ??
+      innings[0]?.id ??
+      ""
   );
 
   const activeInn =
-    innings.find((i) => i.id === selectedInningsId) ?? innings[0] ?? null;
+    innings.find((i) => i.id === selectedInningsId) ??
+    innings.find((i) => i.innings_number === match.current_innings_number) ??
+    innings[0] ??
+    null;
 
   const innBalls = activeInn
     ? ballEvents.filter((b) => b.innings_id === activeInn.id)
@@ -34,57 +45,153 @@ export function FullScorecardClient() {
       })
     : null;
 
+  const situation = computeMatchSituation({
+    match,
+    innings,
+    teamsById,
+    activeInningsOverride:
+      activeInn && computed
+        ? {
+            inningsId: activeInn.id,
+            totalRuns: computed.totalRuns,
+            wickets: computed.wickets,
+            legalBalls: computed.legalBalls,
+            oversDisplay: computed.oversDisplay,
+            oversLimit: computed.oversLimit,
+            isInningsComplete: computed.isInningsComplete,
+          }
+        : null,
+  });
+
+  const activeInnBallsReversed = [...innBalls].reverse();
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-5">
+      {/* Header Banner (Strictly View-Only for Public) */}
+      <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-5">
         <div>
-          <Link
-            href={`/matches/${match.id}`}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D4AF37] hover:text-[#F6DC82]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Live Match Center
-          </Link>
-          <h1 className="mt-1.5 text-xl font-extrabold text-white sm:text-2xl">
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href={
+                isAdminView
+                  ? `/admin/matches/${match.id}/score`
+                  : `/matches/${match.id}`
+              }
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D4AF37] hover:text-[#F6DC82]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              {isAdminView ? "Back to Admin Scorer" : "Back to Live Match Centre"}
+            </Link>
+            {isAdminView && (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#F6DC82]"
+              >
+                <Shield className="h-3 w-3" />
+                Admin Scorecard View
+              </Link>
+            )}
+          </div>
+          <h1 className="mt-2 text-xl font-extrabold text-white sm:text-2xl">
             {match.team_a?.name} vs {match.team_b?.name} — Full Scorecard
           </h1>
           <p className="mt-1 text-xs text-slate-400">
-            {match.match_name} • {match.venue} • {formatMatchDate(match.match_date)}
+            {match.match_name} • {match.venue} • {formatMatchDate(match.match_date)} •{" "}
+            {match.innings_per_team === 2
+              ? "2 Innings per Team"
+              : "1 Innings per Team"}
           </p>
-          {match.result_summary && (
-            <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300">
-              <Award className="h-3.5 w-3.5" />
-              {match.result_summary}
-            </p>
-          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => exportScorecardPdf(bundle)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-4 py-2 text-xs font-bold text-[#F6DC82] transition hover:bg-[#D4AF37]/25"
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold tracking-wider ${
+              connectionState === "live"
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+            }`}
           >
-            <FileText className="h-4 w-4" />
-            Export PDF
-          </button>
-          <button
-            type="button"
-            onClick={() => exportScorecardExcel(bundle)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#050811] transition hover:bg-[#F6DC82]"
-          >
-            <FileSpreadsheet className="h-4 w-4" />
-            Export Excel
-          </button>
+            <Radio className="h-3 w-3" />
+            {match.status === "completed"
+              ? "FINAL SCORECARD"
+              : connectionState === "live"
+                ? "LIVE – Connected"
+                : "Reconnecting"}
+          </span>
         </div>
       </div>
 
-      {/* Innings Tabs */}
+      {/* Match Situation, Lead/Trail, Target & Innings Schedule Summary */}
+      <section className="rounded-2xl border border-[#D4AF37]/30 bg-gradient-to-r from-[#0E172A] to-[#080E1C] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-extrabold text-[#F6DC82] sm:text-base">
+              {situation.headline}
+            </p>
+            {situation.subtext && (
+              <p className="mt-0.5 text-xs text-slate-300">
+                {situation.subtext}
+              </p>
+            )}
+            {(situation.leadText || situation.trailText) && (
+              <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+                {situation.leadText && (
+                  <span className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-300">
+                    {situation.leadText}
+                  </span>
+                )}
+                {situation.trailText && (
+                  <span className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-semibold text-amber-200">
+                    {situation.trailText}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {match.player_of_match && (
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-3 py-1.5 text-xs font-bold text-[#F6DC82]">
+              <Award className="h-4 w-4" />
+              POTM: {match.player_of_match.full_name}
+            </div>
+          )}
+        </div>
+
+        {/* All Scheduled Innings Strip (supports 2 or 4 innings + independent overs) */}
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {situation.inningsSchedule.map((item) => (
+            <div
+              key={item.inningsNumber}
+              className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                item.isCurrent
+                  ? "border-[#D4AF37]/60 bg-[#131E36]"
+                  : "border-[#1C2B4A] bg-[#080E1C]"
+              }`}
+            >
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <span>Innings {item.inningsNumber}</span>
+                <span>{item.oversLimit} Ov Limit</span>
+              </div>
+              <p className="mt-1 font-bold text-white">{item.teamName}</p>
+              <p className="mt-0.5 font-mono text-xs font-bold text-[#F6DC82] tabular-nums">
+                {item.scoreDisplay ?? item.statusLabel}
+              </p>
+              {item.scoreDisplay && (
+                <p className="text-[10px] text-slate-400">{item.statusLabel}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Innings Selector Tabs */}
       {innings.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {innings.map((inn) => {
             const teamName =
-              teamsById[inn.batting_team_id]?.short_name ?? `Inn ${inn.innings_number}`;
+              teamsById[inn.batting_team_id]?.short_name ??
+              `Inn ${inn.innings_number}`;
+            const innLimit = getInningsOversLimit(match, inn);
             const isSelected = inn.id === activeInn?.id;
             return (
               <button
@@ -97,8 +204,8 @@ export function FullScorecardClient() {
                     : "border-[#1C2B4A] bg-[#0B1221] text-slate-200 hover:border-[#D4AF37]/40"
                 }`}
               >
-                Inn {inn.innings_number}: {teamName} ({inn.total_runs}/{inn.wickets} •{" "}
-                {inn.overs_display} ov)
+                Inn {inn.innings_number}: {teamName} ({inn.total_runs}/
+                {inn.wickets} • {inn.overs_display}/{innLimit} ov)
               </button>
             );
           })}
@@ -113,12 +220,20 @@ export function FullScorecardClient() {
         <div className="space-y-6">
           {/* Batting Table */}
           <section className="overflow-hidden rounded-2xl border border-[#1C2B4A] bg-[#0B1221]">
-            <div className="flex items-center justify-between border-b border-[#1C2B4A] bg-[#0E172A] px-5 py-3">
-              <h2 className="text-sm font-bold text-white">
-                {teamsById[activeInn.batting_team_id]?.name ?? "Batting"} — Batting
-              </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1C2B4A] bg-[#0E172A] px-5 py-3">
+              <div>
+                <h2 className="text-sm font-bold text-white">
+                  Innings {activeInn.innings_number}:{" "}
+                  {teamsById[activeInn.batting_team_id]?.name ?? "Batting"} — Batting
+                </h2>
+                <p className="text-[11px] text-slate-400">
+                  Over limit: {computed.oversLimit} overs •{" "}
+                  {activeInn.status.replace("_", " ").toUpperCase()}
+                </p>
+              </div>
               <span className="font-mono text-sm font-bold text-[#F6DC82] tabular-nums">
-                {computed.totalRuns}/{computed.wickets} ({computed.oversDisplay} Ov)
+                {computed.totalRuns}/{computed.wickets} ({computed.oversDisplay} /{" "}
+                {computed.oversLimit} Ov)
               </span>
             </div>
             <div className="overflow-x-auto">
@@ -171,12 +286,22 @@ export function FullScorecardClient() {
                 {computed.extrasByes}, lb {computed.extrasLegByes}, pen{" "}
                 {computed.extrasPenalty})
               </span>
-              <span>
-                Run Rate:{" "}
-                <strong className="font-mono text-[#F6DC82]">
-                  {computed.currentRunRate.toFixed(2)}
-                </strong>
-              </span>
+              <div className="flex flex-wrap items-center gap-4">
+                <span>
+                  CRR:{" "}
+                  <strong className="font-mono text-[#F6DC82]">
+                    {computed.currentRunRate.toFixed(2)}
+                  </strong>
+                </span>
+                {computed.requiredRunRate !== null && (
+                  <span>
+                    RRR:{" "}
+                    <strong className="font-mono text-emerald-300">
+                      {computed.requiredRunRate.toFixed(2)}
+                    </strong>
+                  </span>
+                )}
+              </div>
             </div>
           </section>
 
@@ -281,7 +406,7 @@ export function FullScorecardClient() {
                           {p.wicket_number}w:
                         </strong>{" "}
                         {playersById[p.batter1_id]?.full_name ?? "Batter 1"} (
-                        {p.batter1_runs}) &{" "}
+                        {p.batter1_runs}) &amp;{" "}
                         {playersById[p.batter2_id]?.full_name ?? "Batter 2"} (
                         {p.batter2_runs})
                       </span>
@@ -297,12 +422,9 @@ export function FullScorecardClient() {
 
           {/* Over-by-Over Summary */}
           <section className="rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
-                Over-by-Over Summary
-              </h2>
-              <Download className="h-3.5 w-3.5 text-slate-500" />
-            </div>
+            <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
+              Over-by-Over Summary
+            </h2>
             {computed.overSummaries.length === 0 ? (
               <p className="text-xs text-slate-400">No overs recorded yet.</p>
             ) : (
@@ -341,6 +463,30 @@ export function FullScorecardClient() {
               </div>
             )}
           </section>
+
+          {/* Ball-by-Ball Commentary */}
+          {activeInnBallsReversed.length > 0 && (
+            <section className="rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-5">
+              <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
+                Ball-by-Ball Commentary (Innings {activeInn.innings_number})
+              </h2>
+              <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+                {activeInnBallsReversed.map((ball) => (
+                  <div
+                    key={ball.id}
+                    className="flex items-start gap-3 rounded-xl border border-[#1C2B4A]/70 bg-[#080E1C] p-3"
+                  >
+                    <span className="shrink-0 rounded-md bg-[#131E36] px-2 py-0.5 font-mono text-[11px] font-bold text-[#D4AF37] tabular-nums">
+                      {ball.over_number}.{ball.ball_in_over}
+                    </span>
+                    <p className="text-xs leading-relaxed text-slate-200">
+                      {ball.commentary}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
     </div>

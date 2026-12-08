@@ -94,8 +94,11 @@ export interface Match {
   match_date: string;
   venue: string;
   players_per_team: number;
+  team_a_players_count?: number | null;
+  team_b_players_count?: number | null;
   innings_per_team: 1 | 2;
   overs_per_innings: number;
+  innings_overs?: Record<string, number>;
   toss_winner_id: string | null;
   toss_decision: "bat" | "bowl" | null;
   batting_first_team_id: string | null;
@@ -135,6 +138,7 @@ export interface MatchInnings {
   extras_byes: number;
   extras_leg_byes: number;
   extras_penalty: number;
+  overs_limit?: number | null;
   target_runs: number | null;
   striker_id: string | null;
   non_striker_id: string | null;

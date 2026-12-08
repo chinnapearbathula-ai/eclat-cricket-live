@@ -4,24 +4,22 @@ Official Live Cricket Scoreboard and Match Management Platform for **ECLAT Engin
 
 ## Tech Stack
 
-- **Frontend:** Next.js 15 (App Router) + TypeScript + Tailwind CSS
+- **Frontend:** Next.js 15 (App Router) + TypeScript + Tailwind CSS + Framer Motion
 - **Backend & Database:** Supabase PostgreSQL + Supabase Auth + Supabase Realtime
-- **Exports:** Client-side PDF (`jspdf` + `jspdf-autotable`) and multi-sheet Excel (`.xlsx`)
 - **Testing:** Vitest unit & MCC Laws scoring engine test suite
 - **Hosting & CI/CD:** GitHub (`main`) → Vercel automatic production deployments
 
 ## Key Features
 
 - **Public Live Website (No Login Required):**
-  - Home, Live Matches, Upcoming Matches, Completed Matches, Match Details, Full Scorecard, Player Statistics, Tournament Fixtures, Points Table, and Results.
-  - Real-time score, batter/bowler stats, current over, commentary, and status updates via Supabase Realtime.
-  - Zero dummy data — displays official "No Match Started Yet" event banner until Admin creates and starts matches.
+  - Home, Live Matches, Upcoming Matches, Completed Matches, Match Centre, Full Scorecard, Player Statistics, Player Profiles, Tournament Fixtures, Points Table, and Results.
+  - Strictly view-only scorecards with real-time score, batter/bowler stats, lead/trail & target situation, current over, commentary, and full-screen Framer Motion FOUR / SIX / WICKET animations via Supabase Realtime.
+  - Zero dummy data — displays official "NO MATCH STARTED YET" stadium backdrop until Admin creates and starts matches.
 - **Secure Admin Control Center (`/admin`):**
   - Supabase Auth + `public.users` role verification (`admin` / `scorer`) and Row Level Security.
   - Create, edit, and delete teams, players (with employee IDs), and matches.
-  - Configurable overs (5, 10, 15, 20, 25, 50, or custom), configurable players per team (2–15), and 1 or 2 innings per team.
-  - Squad selection (Playing XI, Captain, Wicketkeeper, Substitutes), Toss, Start/Pause/Resume/Finish match controls.
-  - Ball-by-ball MCC Laws scoring engine with Wide, No Ball, Bye, Leg Bye, Penalty runs, all dismissal types, dedicated **MCC Law 36 LBW Umpire Review** modal, Undo Last Ball, and Ball Correction.
+  - Independent per-innings overs configuration (`5, 10, 12, 13, 15, 20, 25, 30, 50` or custom overs per innings), 1 or 2 innings per team, and configurable/per-team squad sizes.
+  - Integrated Admin Scorecard view (`/admin/matches/[id]/scorecard`), Squad selection (Playing XI, Captain, Wicketkeeper, Substitutes), Toss, Start/Pause/Resume/Finish match controls, ball-by-ball MCC Laws scoring engine with dedicated **MCC Law 36 LBW Umpire Review** modal, Undo Last Ball, and Ball Correction.
 
 ## Local Setup
 

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useRealtimeMatch } from "./RealtimeMatchProvider";
 import { recomputeInningsState } from "@/lib/cricket/engine";
+import { computeMatchSituation } from "@/lib/cricket/match-situation";
 import { formatMatchDate } from "@/lib/utils";
 
 function formatSyncTime(iso: string): string {
@@ -100,6 +101,24 @@ export function LiveScoreboardClient() {
     (x) => x.team_id === match.team_b_id && !x.is_substitute
   );
 
+  const situation = computeMatchSituation({
+    match,
+    innings,
+    teamsById,
+    activeInningsOverride:
+      activeInnings && computed
+        ? {
+            inningsId: activeInnings.id,
+            totalRuns: computed.totalRuns,
+            wickets: computed.wickets,
+            legalBalls: computed.legalBalls,
+            oversDisplay: computed.oversDisplay,
+            oversLimit: computed.oversLimit,
+            isInningsComplete: computed.isInningsComplete,
+          }
+        : null,
+  });
+
   const connectionLabel =
     connectionState === "live"
       ? "LIVE – Connected"
@@ -116,7 +135,10 @@ export function LiveScoreboardClient() {
         <div className="relative flex flex-wrap items-center justify-between gap-3 border-b border-[#1C2B4A] pb-4">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#D4AF37]">
-              {match.match_name} • {match.overs_per_innings} Overs
+              {match.match_name} •{" "}
+              {computed
+                ? `Innings ${activeInnings?.innings_number} (${computed.oversLimit} Ov)`
+                : `${match.overs_per_innings} Overs`}
             </p>
             <h1 className="mt-1 text-xl font-extrabold text-white sm:text-2xl">
               {match.team_a?.name ?? "Team A"}{" "}
@@ -209,7 +231,7 @@ export function LiveScoreboardClient() {
                   {computed.totalRuns}/{computed.wickets}
                 </motion.span>
                 <span className="font-mono text-xl font-semibold text-[#D4AF37] tabular-nums sm:text-2xl">
-                  ({computed.oversDisplay} / {match.overs_per_innings} ov)
+                  ({computed.oversDisplay} / {computed.oversLimit} ov)
                 </span>
               </div>
 
@@ -251,45 +273,48 @@ export function LiveScoreboardClient() {
                   <Award className="h-4 w-4" />
                   {match.result_summary}
                 </div>
-              ) : activeInnings.target_runs !== null &&
-                computed.remainingRuns !== null ? (
-                <p className="mt-4 text-sm font-semibold text-[#F6DC82]">
-                  {battingTeam?.name} need {computed.remainingRuns} run
-                  {computed.remainingRuns === 1 ? "" : "s"} from{" "}
-                  {computed.remainingBalls} ball
-                  {computed.remainingBalls === 1 ? "" : "s"}
-                </p>
-              ) : null}
+              ) : (
+                <div className="mt-4 space-y-1">
+                  <p className="text-sm font-bold text-[#F6DC82]">
+                    {situation.headline}
+                  </p>
+                  {situation.subtext && (
+                    <p className="text-xs text-slate-300">{situation.subtext}</p>
+                  )}
+                </div>
+              )}
             </div>
 
-            {/* Previous Innings Summaries */}
+            {/* All Scheduled Innings Summaries */}
             <div className="space-y-2.5 lg:col-span-5">
-              {innings.map((inn) => (
-                <div
-                  key={inn.id}
-                  className={`flex items-center justify-between rounded-2xl border px-4 py-3 ${
-                    inn.id === activeInnings.id
-                      ? "border-[#D4AF37]/50 bg-[#131E36]/80"
-                      : "border-[#1C2B4A] bg-[#080E1C]/80"
-                  }`}
-                >
-                  <div>
-                    <p className="text-xs font-bold text-white">
-                      {teamsById[inn.batting_team_id]?.name ??
-                        inn.batting_team?.name ??
-                        "Team"}
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      Innings {inn.innings_number} • {inn.status.toUpperCase()}
-                    </p>
+              {situation.inningsSchedule.map((sched) => {
+                const isActive =
+                  activeInnings &&
+                  sched.inningsNumber === activeInnings.innings_number;
+                return (
+                  <div
+                    key={sched.inningsNumber}
+                    className={`flex items-center justify-between rounded-2xl border px-4 py-3 ${
+                      isActive
+                        ? "border-[#D4AF37]/50 bg-[#131E36]/80"
+                        : "border-[#1C2B4A] bg-[#080E1C]/80"
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-white">
+                        {sched.teamName}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        Innings {sched.inningsNumber} • {sched.oversLimit} Ov Limit •{" "}
+                        {sched.statusLabel}
+                      </p>
+                    </div>
+                    <div className="font-mono text-sm font-bold text-[#F6DC82] tabular-nums">
+                      {sched.scoreDisplay ?? sched.statusLabel}
+                    </div>
                   </div>
-                  <div className="font-mono text-base font-bold text-[#F6DC82] tabular-nums">
-                    {inn.id === activeInnings.id
-                      ? `${computed.totalRuns}/${computed.wickets} (${computed.oversDisplay})`
-                      : `${inn.total_runs}/${inn.wickets} (${inn.overs_display})`}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         ) : (

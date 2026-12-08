@@ -15,8 +15,13 @@ const createMatchSchema = z
     match_date: z.string().min(4),
     venue: z.string().trim().min(2).max(120),
     players_per_team: z.number().int().min(2).max(15),
+    team_a_players_count: z.number().int().min(2).max(15).nullable().optional(),
+    team_b_players_count: z.number().int().min(2).max(15).nullable().optional(),
     innings_per_team: z.union([z.literal(1), z.literal(2)]),
     overs_per_innings: z.number().int().min(1).max(100),
+    innings_overs: z
+      .record(z.string(), z.number().int().min(1).max(100))
+      .optional(),
     toss_winner_id: z.string().uuid().nullable().optional(),
     toss_decision: z.enum(["bat", "bowl"]).nullable().optional(),
     stage: z
@@ -93,6 +98,13 @@ export async function POST(req: Request) {
     status = "toss";
   }
 
+  const totalInningsCount = d.innings_per_team * 2;
+  const normalizedInningsOvers: Record<string, number> = {};
+  for (let i = 1; i <= totalInningsCount; i++) {
+    normalizedInningsOvers[String(i)] =
+      d.innings_overs?.[String(i)] ?? d.overs_per_innings;
+  }
+
   const { data: match, error } = await supabase
     .from("matches")
     .insert({
@@ -103,8 +115,11 @@ export async function POST(req: Request) {
       match_date: new Date(d.match_date).toISOString(),
       venue: d.venue,
       players_per_team: d.players_per_team,
+      team_a_players_count: d.team_a_players_count ?? d.players_per_team,
+      team_b_players_count: d.team_b_players_count ?? d.players_per_team,
       innings_per_team: d.innings_per_team,
-      overs_per_innings: d.overs_per_innings,
+      overs_per_innings: normalizedInningsOvers["1"] ?? d.overs_per_innings,
+      innings_overs: normalizedInningsOvers,
       toss_winner_id: d.toss_winner_id ?? null,
       toss_decision: d.toss_decision ?? null,
       batting_first_team_id: battingFirstId,
@@ -158,7 +173,12 @@ export async function PATCH(req: Request) {
     match_date: z.string().optional(),
     venue: z.string().trim().min(2).max(120).optional(),
     overs_per_innings: z.number().int().min(1).max(100).optional(),
+    innings_overs: z
+      .record(z.string(), z.number().int().min(1).max(100))
+      .optional(),
     players_per_team: z.number().int().min(2).max(15).optional(),
+    team_a_players_count: z.number().int().min(2).max(15).nullable().optional(),
+    team_b_players_count: z.number().int().min(2).max(15).nullable().optional(),
     innings_per_team: z.union([z.literal(1), z.literal(2)]).optional(),
     is_published: z.boolean().optional(),
   });
@@ -190,6 +210,20 @@ export async function PATCH(req: Request) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+  // Sync updated per-innings overs limits onto existing match_innings rows
+  if (fields.innings_overs) {
+    for (const [innNumStr, limit] of Object.entries(fields.innings_overs)) {
+      const innNum = Number(innNumStr);
+      if (Number.isInteger(innNum) && innNum >= 1 && innNum <= 4) {
+        await supabase
+          .from("match_innings")
+          .update({ overs_limit: limit })
+          .eq("match_id", id)
+          .eq("innings_number", innNum);
+      }
+    }
+  }
 
   await logAdminAudit({
     supabase,

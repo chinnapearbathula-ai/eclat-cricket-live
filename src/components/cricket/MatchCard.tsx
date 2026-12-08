@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Calendar, FileSpreadsheet, MapPin, Radio } from "lucide-react";
 import type { Match, MatchInnings } from "@/types/cricket";
+import { computeMatchSituation } from "@/lib/cricket/match-situation";
 import { formatMatchDate } from "@/lib/utils";
 
 interface MatchCardProps {
@@ -57,6 +58,7 @@ export function MatchCard({ match, innings }: MatchCardProps) {
 
   const scoreA = getTeamScore(match.team_a_id);
   const scoreB = getTeamScore(match.team_b_id);
+  const situation = computeMatchSituation({ match, innings });
 
   return (
     <div className="group relative flex flex-col justify-between rounded-2xl border border-[#1C2B4A] bg-gradient-to-b from-[#0E172A] to-[#080E1C] p-5 transition hover:border-[#D4AF37]/45 hover:shadow-[0_14px_40px_rgba(0,0,0,0.45)]">
@@ -121,6 +123,10 @@ export function MatchCard({ match, innings }: MatchCardProps) {
           {match.result_summary ? (
             <p className="text-xs font-semibold text-[#F6DC82]">
               {match.result_summary}
+            </p>
+          ) : innings.length > 0 ? (
+            <p className="text-xs font-semibold text-[#F6DC82]">
+              {situation.headline}
             </p>
           ) : match.toss_winner ? (
             <p className="text-xs text-slate-300">

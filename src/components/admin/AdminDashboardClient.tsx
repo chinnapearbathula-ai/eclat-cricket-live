@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CalendarPlus,
-  FileSpreadsheet,
+  ClipboardList,
   LogOut,
   Pencil,
   Play,
@@ -16,7 +16,6 @@ import {
   Users,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { exportMatchResultsExcel } from "@/lib/export/scorecard-export";
 import type { Match, Player, Team } from "@/types/cricket";
 import { formatMatchDate } from "@/lib/utils";
 
@@ -27,7 +26,7 @@ interface AdminDashboardClientProps {
   initialMatches: Match[];
 }
 
-const PRESET_OVERS = [5, 10, 15, 20, 25, 30, 50];
+const PRESET_OVERS = [5, 10, 12, 13, 15, 20, 25, 30, 50];
 const PRESET_PLAYERS = [5, 7, 9, 10, 11];
 
 export function AdminDashboardClient({
@@ -69,9 +68,17 @@ export function AdminDashboardClient({
   const [matchDate, setMatchDate] = useState("");
   const [venue, setVenue] = useState("ECLAT Main Cricket Ground");
   const [playersPerTeam, setPlayersPerTeam] = useState(11);
+  const [teamAPlayersCount, setTeamAPlayersCount] = useState<string>("");
+  const [teamBPlayersCount, setTeamBPlayersCount] = useState<string>("");
   const [inningsPerTeam, setInningsPerTeam] = useState<1 | 2>(1);
   const [oversPerInnings, setOversPerInnings] = useState(20);
   const [customOvers, setCustomOvers] = useState("");
+  const [inningsOvers, setInningsOvers] = useState<Record<string, number>>({
+    "1": 20,
+    "2": 20,
+    "3": 20,
+    "4": 20,
+  });
   const [tossWinnerId, setTossWinnerId] = useState("");
   const [tossDecision, setTossDecision] = useState<"bat" | "bowl" | "">("");
   const [stage, setStage] = useState<
@@ -202,7 +209,17 @@ export function AdminDashboardClient({
     setError(null);
     setFeedback(null);
     try {
-      const finalOvers = customOvers ? Number(customOvers) : oversPerInnings;
+      const totalInnings = inningsPerTeam * 2;
+      const scopedInningsOvers: Record<string, number> = {};
+      for (let i = 1; i <= totalInnings; i++) {
+        scopedInningsOvers[String(i)] = Math.max(
+          1,
+          Math.min(100, Number(inningsOvers[String(i)] || oversPerInnings || 20))
+        );
+      }
+      const finalOvers = scopedInningsOvers["1"];
+      const teamACount = teamAPlayersCount ? Number(teamAPlayersCount) : Number(playersPerTeam);
+      const teamBCount = teamBPlayersCount ? Number(teamBPlayersCount) : Number(playersPerTeam);
       const isEdit = Boolean(editingMatchId);
       const res = await fetch("/api/admin/matches", {
         method: isEdit ? "PATCH" : "POST",
@@ -215,8 +232,11 @@ export function AdminDashboardClient({
                 match_date: matchDate,
                 venue,
                 players_per_team: Number(playersPerTeam),
+                team_a_players_count: teamACount,
+                team_b_players_count: teamBCount,
                 innings_per_team: inningsPerTeam,
                 overs_per_innings: finalOvers,
+                innings_overs: scopedInningsOvers,
               }
             : {
                 match_name: matchName,
@@ -225,8 +245,11 @@ export function AdminDashboardClient({
                 match_date: matchDate,
                 venue,
                 players_per_team: Number(playersPerTeam),
+                team_a_players_count: teamACount,
+                team_b_players_count: teamBCount,
                 innings_per_team: inningsPerTeam,
                 overs_per_innings: finalOvers,
+                innings_overs: scopedInningsOvers,
                 toss_winner_id: tossWinnerId || null,
                 toss_decision: tossWinnerId && tossDecision ? tossDecision : null,
                 stage,
@@ -237,6 +260,8 @@ export function AdminDashboardClient({
       if (!res.ok) throw new Error(json.error || "Failed to save match");
       setEditingMatchId(null);
       setMatchName("");
+      setTeamAPlayersCount("");
+      setTeamBPlayersCount("");
       setCustomOvers("");
       setTossWinnerId("");
       setTossDecision("");
@@ -282,16 +307,6 @@ export function AdminDashboardClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {matches.length > 0 && (
-            <button
-              type="button"
-              onClick={() => exportMatchResultsExcel(matches)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-3.5 py-2 text-xs font-bold text-[#F6DC82] hover:bg-[#D4AF37]/25"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              Export Results Excel
-            </button>
-          )}
           <button
             type="button"
             onClick={handleSignOut}
@@ -460,6 +475,26 @@ export function AdminDashboardClient({
                   onChange={(e) => setPlayersPerTeam(Number(e.target.value))}
                   className="w-full rounded-xl border border-[#1C2B4A] bg-[#050811] px-3 py-2 text-xs text-white"
                 />
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                  <input
+                    type="number"
+                    min={2}
+                    max={15}
+                    placeholder="Team A (opt)"
+                    value={teamAPlayersCount}
+                    onChange={(e) => setTeamAPlayersCount(e.target.value)}
+                    className="w-full rounded-lg border border-[#1C2B4A] bg-[#050811] px-2 py-1 text-[11px] text-white"
+                  />
+                  <input
+                    type="number"
+                    min={2}
+                    max={15}
+                    placeholder="Team B (opt)"
+                    value={teamBPlayersCount}
+                    onChange={(e) => setTeamBPlayersCount(e.target.value)}
+                    className="w-full rounded-lg border border-[#1C2B4A] bg-[#050811] px-2 py-1 text-[11px] text-white"
+                  />
+                </div>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-300">
@@ -498,37 +533,105 @@ export function AdminDashboardClient({
               </div>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-                Overs per Innings
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {PRESET_OVERS.map((ov) => (
-                  <button
-                    key={ov}
-                    type="button"
-                    onClick={() => {
-                      setOversPerInnings(ov);
-                      setCustomOvers("");
+            <div className="space-y-3 rounded-xl border border-[#1C2B4A] bg-[#080E1C] p-3.5">
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
+                  Innings Configuration — Overs per Innings
+                </label>
+                <p className="mb-2 text-[11px] text-slate-400">
+                  Quick-fill all innings or set independent over limits for each innings below.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {PRESET_OVERS.map((ov) => (
+                    <button
+                      key={ov}
+                      type="button"
+                      onClick={() => {
+                        setOversPerInnings(ov);
+                        setCustomOvers("");
+                        setInningsOvers({
+                          "1": ov,
+                          "2": ov,
+                          "3": ov,
+                          "4": ov,
+                        });
+                      }}
+                      className={`rounded-lg border px-2 py-1 font-mono text-[11px] font-bold ${
+                        !customOvers && oversPerInnings === ov
+                          ? "border-[#D4AF37] bg-[#D4AF37] text-[#050811]"
+                          : "border-[#1C2B4A] bg-[#050811] text-slate-300"
+                      }`}
+                    >
+                      {ov}
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    placeholder="All"
+                    value={customOvers}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCustomOvers(val);
+                      const num = Number(val);
+                      if (num >= 1 && num <= 100) {
+                        setOversPerInnings(num);
+                        setInningsOvers({
+                          "1": num,
+                          "2": num,
+                          "3": num,
+                          "4": num,
+                        });
+                      }
                     }}
-                    className={`rounded-lg border px-2.5 py-1 font-mono text-xs font-bold ${
-                      !customOvers && oversPerInnings === ov
-                        ? "border-[#D4AF37] bg-[#D4AF37] text-[#050811]"
-                        : "border-[#1C2B4A] bg-[#050811] text-slate-300"
-                    }`}
-                  >
-                    {ov}
-                  </button>
-                ))}
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  placeholder="Custom"
-                  value={customOvers}
-                  onChange={(e) => setCustomOvers(e.target.value)}
-                  className="w-20 rounded-lg border border-[#1C2B4A] bg-[#050811] px-2 py-1 text-xs text-white"
-                />
+                    className="w-16 rounded-lg border border-[#1C2B4A] bg-[#050811] px-2 py-1 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 border-t border-[#1C2B4A] pt-2.5">
+                {(inningsPerTeam === 2 ? [1, 2, 3, 4] : [1, 2]).map((innNum) => {
+                  const tAName =
+                    teams.find((t) => t.id === teamAId)?.short_name ?? "Team A";
+                  const tBName =
+                    teams.find((t) => t.id === teamBId)?.short_name ?? "Team B";
+                  const firstIsA =
+                    !tossWinnerId || !tossDecision
+                      ? true
+                      : (tossWinnerId === teamAId && tossDecision === "bat") ||
+                        (tossWinnerId === teamBId && tossDecision === "bowl");
+                  const teamLabel =
+                    innNum % 2 === 1
+                      ? firstIsA
+                        ? tAName
+                        : tBName
+                      : firstIsA
+                        ? tBName
+                        : tAName;
+                  return (
+                    <div key={innNum}>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-300">
+                        Innings {innNum} ({teamLabel}) Overs
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        required
+                        value={inningsOvers[String(innNum)] ?? oversPerInnings}
+                        onChange={(e) => {
+                          const num = Math.max(1, Math.min(100, Number(e.target.value) || 1));
+                          setInningsOvers((prev) => ({
+                            ...prev,
+                            [String(innNum)]: num,
+                          }));
+                        }}
+                        className="w-full rounded-lg border border-[#1C2B4A] bg-[#050811] px-2.5 py-1.5 font-mono text-xs text-white"
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -608,7 +711,14 @@ export function AdminDashboardClient({
                 >
                   <div>
                     <span className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">
-                      {m.match_name} • {m.status.toUpperCase()} • {m.overs_per_innings} Ov • {m.players_per_team}/side
+                      {m.match_name} • {m.status.toUpperCase()} •{" "}
+                      {m.innings_overs && Object.keys(m.innings_overs).length > 0
+                        ? Object.entries(m.innings_overs)
+                            .sort(([a], [b]) => Number(a) - Number(b))
+                            .map(([k, v]) => `Inn${k}:${v}ov`)
+                            .join(" / ")
+                        : `${m.overs_per_innings} Ov`}{" "}
+                      • {m.players_per_team}/side
                     </span>
                     <h3 className="mt-1 text-base font-bold text-white">
                       {m.team_a?.name ?? "Team A"} vs {m.team_b?.name ?? "Team B"}
@@ -618,13 +728,20 @@ export function AdminDashboardClient({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/admin/matches/${m.id}/score`}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#050811] hover:bg-[#F6DC82]"
                     >
                       <Play className="h-3.5 w-3.5" />
                       Score &amp; Control
+                    </Link>
+                    <Link
+                      href={`/admin/matches/${m.id}/scorecard`}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#1C2B4A] bg-[#080E1C] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-[#D4AF37]/40 hover:text-[#F6DC82]"
+                    >
+                      <ClipboardList className="h-3.5 w-3.5 text-[#D4AF37]" />
+                      Scorecard
                     </Link>
                     <button
                       type="button"
@@ -636,8 +753,20 @@ export function AdminDashboardClient({
                         setMatchDate(m.match_date.slice(0, 16));
                         setVenue(m.venue);
                         setPlayersPerTeam(m.players_per_team);
+                        setTeamAPlayersCount(
+                          m.team_a_players_count ? String(m.team_a_players_count) : ""
+                        );
+                        setTeamBPlayersCount(
+                          m.team_b_players_count ? String(m.team_b_players_count) : ""
+                        );
                         setInningsPerTeam(m.innings_per_team);
                         setOversPerInnings(m.overs_per_innings);
+                        setInningsOvers({
+                          "1": m.innings_overs?.["1"] ?? m.overs_per_innings,
+                          "2": m.innings_overs?.["2"] ?? m.overs_per_innings,
+                          "3": m.innings_overs?.["3"] ?? m.overs_per_innings,
+                          "4": m.innings_overs?.["4"] ?? m.overs_per_innings,
+                        });
                         setCustomOvers(
                           PRESET_OVERS.includes(m.overs_per_innings)
                             ? ""

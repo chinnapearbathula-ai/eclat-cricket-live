@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { getInningsOversLimit } from "@/lib/cricket/engine";
 import { requireAdminApi } from "@/lib/supabase/admin-auth";
+import type { Match } from "@/types/cricket";
 import {
   createSupabaseServerClient,
   createSupabaseServiceClient,
@@ -161,11 +163,16 @@ export async function POST(
         .maybeSingle();
 
       if (!existingInn1) {
+        const inn1OversLimit = getInningsOversLimit(match as Match, {
+          innings_number: 1,
+          overs_limit: null,
+        });
         const { error: innErr } = await supabase.from("match_innings").insert({
           match_id: matchId,
           innings_number: 1,
           batting_team_id: battingTeamId,
           bowling_team_id: bowlingTeamId,
+          overs_limit: inn1OversLimit,
           striker_id: payload.striker_id ?? null,
           non_striker_id: payload.non_striker_id ?? null,
           current_bowler_id: payload.bowler_id ?? null,
@@ -254,11 +261,17 @@ export async function POST(
         targetRuns = Math.max(1, bowlTotal - batTotal + 1);
       }
 
+      const nextOversLimit = getInningsOversLimit(match as Match, {
+        innings_number: nextNum,
+        overs_limit: null,
+      });
+
       const { error: insertErr } = await supabase.from("match_innings").insert({
         match_id: matchId,
         innings_number: nextNum,
         batting_team_id: payload.batting_team_id,
         bowling_team_id: payload.bowling_team_id,
+        overs_limit: nextOversLimit,
         target_runs: targetRuns,
         striker_id: payload.striker_id ?? null,
         non_striker_id: payload.non_striker_id ?? null,

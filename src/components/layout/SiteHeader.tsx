@@ -1,8 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, ShieldCheck, Trophy, X } from "lucide-react";
+import { Menu, ShieldCheck, X } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -24,20 +25,15 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-[#1C2B4A]/80 bg-[#050811]/90 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-3 group">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#D4AF37]/40 bg-gradient-to-br from-[#131E36] to-[#080E1C] shadow-[0_0_20px_rgba(212,175,55,0.12)] transition group-hover:border-[#D4AF37]">
-            <Trophy className="h-5 w-5 text-[#D4AF37]" />
-          </div>
-          <div className="leading-tight">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold tracking-wider text-white sm:text-base">
-                ECLAT <span className="text-[#D4AF37]">CRICKET</span>
-              </span>
-            </div>
-            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-slate-400">
-              Engineering Consultants • Annual Day
-            </p>
-          </div>
+        <Link href="/" className="flex items-center group shrink-0">
+          <Image
+            src="/images/eclat-cricket-logo.png"
+            alt="CRICKET — Eclat Engineering Consultants"
+            width={210}
+            height={52}
+            priority
+            className="h-11 w-auto rounded-lg object-contain transition group-hover:brightness-110 sm:h-12"
+          />
         </Link>
 
         <nav className="hidden items-center gap-1 lg:flex">

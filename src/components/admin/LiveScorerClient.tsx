@@ -6,8 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Check,
-  FileSpreadsheet,
-  FileText,
+  ClipboardList,
   Flag,
   Pause,
   Play,
@@ -21,11 +20,11 @@ import type {
   LbwReview,
   Player,
 } from "@/types/cricket";
-import { recomputeInningsState } from "@/lib/cricket/engine";
 import {
-  exportScorecardExcel,
-  exportScorecardPdf,
-} from "@/lib/export/scorecard-export";
+  getTeamPlayersCount,
+  recomputeInningsState,
+} from "@/lib/cricket/engine";
+import { computeMatchSituation } from "@/lib/cricket/match-situation";
 import { LbwDecisionModal } from "./LbwDecisionModal";
 
 interface LiveScorerClientProps {
@@ -358,27 +357,19 @@ export function LiveScorerClient({
           </h1>
           <p className="text-xs text-slate-400">
             Status: <strong className="text-[#F6DC82]">{match.status.toUpperCase()}</strong>{" "}
-            • {match.overs_per_innings} Overs • {match.players_per_team} Players/Side
+            • {computed ? `${computed.oversLimit} Overs (Inn ${activeInnings?.innings_number})` : `${match.overs_per_innings} Overs`} •{" "}
+            {getTeamPlayersCount(match, selectedTeamId)} Players
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => exportScorecardPdf(bundle)}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#1C2B4A] bg-[#080E1C] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-[#D4AF37]/40"
+          <Link
+            href={`/admin/matches/${match.id}/scorecard`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1C2B4A] bg-[#080E1C] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-[#D4AF37]/40 hover:text-[#F6DC82]"
           >
-            <FileText className="h-3.5 w-3.5 text-[#D4AF37]" />
-            PDF
-          </button>
-          <button
-            type="button"
-            onClick={() => exportScorecardExcel(bundle)}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#1C2B4A] bg-[#080E1C] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-[#D4AF37]/40"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[#D4AF37]" />
-            Excel
-          </button>
+            <ClipboardList className="h-3.5 w-3.5 text-[#D4AF37]" />
+            Admin Scorecard
+          </Link>
           <Link
             href={`/matches/${match.id}`}
             target="_blank"
@@ -661,7 +652,7 @@ export function LiveScorerClient({
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#050811]"
           >
             <Check className="h-3.5 w-3.5" />
-            Save Squad ({xiIds.length}/{match.players_per_team} XI + {subIds.length} Sub)
+            Save Squad ({xiIds.length}/{getTeamPlayersCount(match, selectedTeamId)} XI + {subIds.length} Sub)
           </button>
         </section>
       </div>
@@ -678,15 +669,31 @@ export function LiveScorerClient({
               <div className="mt-1 font-mono text-3xl font-black text-white tabular-nums">
                 {computed.totalRuns}/{computed.wickets}{" "}
                 <span className="text-lg text-[#D4AF37]">
-                  ({computed.oversDisplay} / {match.overs_per_innings} ov)
+                  ({computed.oversDisplay} / {computed.oversLimit} ov)
                 </span>
               </div>
-              {activeInnings.target_runs && (
-                <p className="text-xs text-[#F6DC82]">
-                  Target: {activeInnings.target_runs} • Need{" "}
-                  {computed.remainingRuns} off {computed.remainingBalls} balls
-                </p>
-              )}
+              {(() => {
+                const sit = computeMatchSituation({
+                  match,
+                  innings,
+                  teamsById,
+                  activeInningsOverride: {
+                    inningsId: activeInnings.id,
+                    totalRuns: computed.totalRuns,
+                    wickets: computed.wickets,
+                    legalBalls: computed.legalBalls,
+                    oversDisplay: computed.oversDisplay,
+                    oversLimit: computed.oversLimit,
+                    isInningsComplete: computed.isInningsComplete,
+                  },
+                });
+                return (
+                  <p className="mt-1 text-xs font-semibold text-[#F6DC82]">
+                    {sit.headline}
+                    {sit.subtext ? ` • ${sit.subtext}` : ""}
+                  </p>
+                );
+              })()}
             </div>
 
             <button

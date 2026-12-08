@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Users } from "lucide-react";
 import { getPlayerStatistics } from "@/lib/supabase/queries";
-import { ExportPlayerStatsButton } from "@/components/cricket/ReportExportButtons";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +29,7 @@ export default async function PlayerStatisticsPage() {
           </h1>
         </div>
 
-        {stats.length > 0 && <ExportPlayerStatsButton stats={stats} />}
+        {stats.length === 0 && null}
       </div>
 
       {stats.length === 0 ? (
