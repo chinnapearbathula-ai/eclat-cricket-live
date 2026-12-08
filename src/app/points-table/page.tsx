@@ -1,5 +1,6 @@
 import { Trophy } from "lucide-react";
 import { getPointsTable } from "@/lib/supabase/queries";
+import { ExportPointsTableButton } from "@/components/cricket/ReportExportButtons";
 
 export const dynamic = "force-dynamic";
 
@@ -8,14 +9,17 @@ export default async function PointsTablePage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      <div className="border-b border-[#1C2B4A] pb-4">
-        <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#D4AF37]">
-          Standings & Net Run Rate
-        </span>
-        <h1 className="mt-1 flex items-center gap-2 text-2xl font-extrabold text-white">
-          <Trophy className="h-6 w-6 text-[#D4AF37]" />
-          Points Table
-        </h1>
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#1C2B4A] pb-4">
+        <div>
+          <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#D4AF37]">
+            Standings &amp; Net Run Rate
+          </span>
+          <h1 className="mt-1 flex items-center gap-2 text-2xl font-extrabold text-white">
+            <Trophy className="h-6 w-6 text-[#D4AF37]" />
+            Points Table
+          </h1>
+        </div>
+        {rows.length > 0 && <ExportPointsTableButton rows={rows} />}
       </div>
 
       {rows.length === 0 ? (

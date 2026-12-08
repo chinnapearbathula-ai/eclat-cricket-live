@@ -34,6 +34,30 @@ export interface PlayerAggregateStat {
   maidens: number;
   economy: number;
   bestBowling: string;
+  catches: number;
+  runOuts: number;
+  stumpings: number;
+  potmAwards: number;
+}
+
+export interface PlayerMatchHistoryItem {
+  matchId: string;
+  matchName: string;
+  matchDate: string;
+  opponentName: string;
+  resultSummary: string | null;
+  battingRuns: number | null;
+  battingBalls: number | null;
+  dismissalText: string | null;
+  bowlingOvers: string | null;
+  bowlingWickets: number | null;
+  bowlingRuns: number | null;
+  isPotm: boolean;
+}
+
+export interface PlayerProfileBundle {
+  stats: PlayerAggregateStat;
+  history: PlayerMatchHistoryItem[];
 }
 
 export async function getPublishedMatches(): Promise<{
@@ -238,13 +262,29 @@ export async function getPlayerStatistics(): Promise<PlayerAggregateStat[]> {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return [];
 
-  const [{ data: players }, { data: teams }, { data: batRows }, { data: bowlRows }] =
-    await Promise.all([
-      supabase.from("players").select("*").order("full_name", { ascending: true }),
-      supabase.from("teams").select("*"),
-      supabase.from("batting_scorecards").select("*"),
-      supabase.from("bowling_scorecards").select("*"),
-    ]);
+  const [
+    { data: players },
+    { data: teams },
+    { data: batRows },
+    { data: bowlRows },
+    { data: fieldingEvents },
+    { data: potmMatches },
+  ] = await Promise.all([
+    supabase.from("players").select("*").order("full_name", { ascending: true }),
+    supabase.from("teams").select("*"),
+    supabase.from("batting_scorecards").select("*"),
+    supabase.from("bowling_scorecards").select("*"),
+    supabase
+      .from("ball_events")
+      .select("match_id, fielder_id, dismissal_type")
+      .eq("is_wicket", true)
+      .eq("is_undone", false)
+      .not("fielder_id", "is", null),
+    supabase
+      .from("matches")
+      .select("id, player_of_match_id")
+      .not("player_of_match_id", "is", null),
+  ]);
 
   const teamMap = new Map<string, Team>();
   for (const t of (teams ?? []) as Team[]) {
@@ -269,6 +309,10 @@ export async function getPlayerStatistics(): Promise<PlayerAggregateStat[]> {
       maidens: number;
       bestWickets: number;
       bestRuns: number;
+      catches: number;
+      runOuts: number;
+      stumpings: number;
+      potmAwards: number;
     }
   >();
 
@@ -289,6 +333,10 @@ export async function getPlayerStatistics(): Promise<PlayerAggregateStat[]> {
       maidens: 0,
       bestWickets: -1,
       bestRuns: 9999,
+      catches: 0,
+      runOuts: 0,
+      stumpings: 0,
+      potmAwards: 0,
     });
   }
 
@@ -324,6 +372,29 @@ export async function getPlayerStatistics(): Promise<PlayerAggregateStat[]> {
     }
   }
 
+  for (const ev of (fieldingEvents ?? []) as {
+    match_id: string;
+    fielder_id: string | null;
+    dismissal_type: string | null;
+  }[]) {
+    if (!ev.fielder_id) continue;
+    const entry = statMap.get(ev.fielder_id);
+    if (!entry) continue;
+    entry.matchIds.add(ev.match_id);
+    if (ev.dismissal_type === "caught") entry.catches += 1;
+    else if (ev.dismissal_type === "run_out") entry.runOuts += 1;
+    else if (ev.dismissal_type === "stumped") entry.stumpings += 1;
+  }
+
+  for (const m of (potmMatches ?? []) as {
+    id: string;
+    player_of_match_id: string | null;
+  }[]) {
+    if (!m.player_of_match_id) continue;
+    const entry = statMap.get(m.player_of_match_id);
+    if (entry) entry.potmAwards += 1;
+  }
+
   return Array.from(statMap.values()).map((s) => ({
     player: s.player,
     team: s.player.team_id ? teamMap.get(s.player.team_id) ?? null : null,
@@ -336,7 +407,8 @@ export async function getPlayerStatistics(): Promise<PlayerAggregateStat[]> {
     highestScore: s.highestScore,
     strikeRate:
       s.ballsFaced > 0
-        ? Math.round(((s.runs / s.ballsFaced) * 100 + Number.EPSILON) * 100) / 100
+        ? Math.round(((s.runs / s.ballsFaced) * 100 + Number.EPSILON) * 100) /
+          100
         : 0,
     average:
       s.outs > 0
@@ -348,10 +420,97 @@ export async function getPlayerStatistics(): Promise<PlayerAggregateStat[]> {
     maidens: s.maidens,
     economy:
       s.ballsBowled > 0
-        ? Math.round(((s.runsConceded / s.ballsBowled) * 6 + Number.EPSILON) * 100) /
-          100
+        ? Math.round(
+            ((s.runsConceded / s.ballsBowled) * 6 + Number.EPSILON) * 100
+          ) / 100
         : 0,
     bestBowling:
       s.bestWickets >= 0 ? `${s.bestWickets}/${s.bestRuns}` : "-",
+    catches: s.catches,
+    runOuts: s.runOuts,
+    stumpings: s.stumpings,
+    potmAwards: s.potmAwards,
   }));
+}
+
+export async function getPlayerProfile(
+  playerId: string
+): Promise<PlayerProfileBundle | null> {
+  const allStats = await getPlayerStatistics();
+  const stats = allStats.find((s) => s.player.id === playerId);
+  if (!stats) return null;
+
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return { stats, history: [] };
+
+  const [{ data: batRows }, { data: bowlRows }, { data: matchRows }] =
+    await Promise.all([
+      supabase
+        .from("batting_scorecards")
+        .select("*")
+        .eq("player_id", playerId),
+      supabase
+        .from("bowling_scorecards")
+        .select("*")
+        .eq("player_id", playerId),
+      supabase
+        .from("matches")
+        .select(
+          `
+          id, match_name, match_date, team_a_id, team_b_id, result_summary, player_of_match_id,
+          team_a:teams!matches_team_a_id_fkey(id, name),
+          team_b:teams!matches_team_b_id_fkey(id, name)
+        `
+        )
+        .eq("is_published", true)
+        .order("match_date", { ascending: false }),
+    ]);
+
+  const batByMatch = new Map<string, BattingScorecardRow>();
+  for (const r of (batRows ?? []) as BattingScorecardRow[]) {
+    batByMatch.set(r.match_id, r);
+  }
+  const bowlByMatch = new Map<string, BowlingScorecardRow>();
+  for (const r of (bowlRows ?? []) as BowlingScorecardRow[]) {
+    bowlByMatch.set(r.match_id, r);
+  }
+
+  const history: PlayerMatchHistoryItem[] = [];
+  for (const m of (matchRows ?? []) as unknown as {
+    id: string;
+    match_name: string;
+    match_date: string;
+    team_a_id: string;
+    team_b_id: string;
+    result_summary: string | null;
+    player_of_match_id: string | null;
+    team_a?: { id: string; name: string } | null;
+    team_b?: { id: string; name: string } | null;
+  }[]) {
+    const bat = batByMatch.get(m.id);
+    const bowl = bowlByMatch.get(m.id);
+    if (!bat && !bowl && m.player_of_match_id !== playerId) continue;
+
+    const opponentName =
+      stats.player.team_id === m.team_a_id
+        ? m.team_b?.name ?? "Opponent"
+        : m.team_a?.name ?? "Opponent";
+
+    history.push({
+      matchId: m.id,
+      matchName: m.match_name,
+      matchDate: m.match_date,
+      opponentName,
+      resultSummary: m.result_summary,
+      battingRuns: bat ? bat.runs : null,
+      battingBalls: bat ? bat.balls_faced : null,
+      dismissalText: bat ? bat.dismissal_text : null,
+      bowlingOvers: bowl ? bowl.overs_display : null,
+      bowlingWickets: bowl ? bowl.wickets : null,
+      bowlingRuns: bowl ? bowl.runs_conceded : null,
+      isPotm: m.player_of_match_id === playerId,
+    });
+  }
+
+  return { stats, history };
 }

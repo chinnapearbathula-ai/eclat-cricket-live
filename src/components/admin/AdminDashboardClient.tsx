@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CalendarPlus,
+  FileSpreadsheet,
   LogOut,
   Pencil,
   Play,
@@ -15,6 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { exportMatchResultsExcel } from "@/lib/export/scorecard-export";
 import type { Match, Player, Team } from "@/types/cricket";
 import { formatMatchDate } from "@/lib/utils";
 
@@ -25,7 +27,8 @@ interface AdminDashboardClientProps {
   initialMatches: Match[];
 }
 
-const PRESET_OVERS = [5, 10, 15, 20, 25, 50];
+const PRESET_OVERS = [5, 10, 15, 20, 25, 30, 50];
+const PRESET_PLAYERS = [5, 7, 9, 10, 11];
 
 export function AdminDashboardClient({
   adminEmail,
@@ -71,6 +74,9 @@ export function AdminDashboardClient({
   const [customOvers, setCustomOvers] = useState("");
   const [tossWinnerId, setTossWinnerId] = useState("");
   const [tossDecision, setTossDecision] = useState<"bat" | "bowl" | "">("");
+  const [stage, setStage] = useState<
+    "Group Stage" | "Quarter Final" | "Semi Final" | "Third Place" | "Final"
+  >("Group Stage");
 
   async function reloadData() {
     const [tRes, pRes, mRes] = await Promise.all([
@@ -223,6 +229,7 @@ export function AdminDashboardClient({
                 overs_per_innings: finalOvers,
                 toss_winner_id: tossWinnerId || null,
                 toss_decision: tossWinnerId && tossDecision ? tossDecision : null,
+                stage,
               }
         ),
       });
@@ -274,14 +281,26 @@ export function AdminDashboardClient({
           <p className="text-xs text-slate-400">Signed in as {adminEmail}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#1C2B4A] bg-[#0B1221] px-4 py-2 text-xs font-semibold text-slate-200 hover:border-rose-500/40 hover:text-rose-200"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          Sign Out
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {matches.length > 0 && (
+            <button
+              type="button"
+              onClick={() => exportMatchResultsExcel(matches)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-3.5 py-2 text-xs font-bold text-[#F6DC82] hover:bg-[#D4AF37]/25"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              Export Results Excel
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1C2B4A] bg-[#0B1221] px-4 py-2 text-xs font-semibold text-slate-200 hover:border-rose-500/40 hover:text-rose-200"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign Out
+          </button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -416,6 +435,22 @@ export function AdminDashboardClient({
                 <label className="mb-1 block text-xs font-semibold text-slate-300">
                   Players per Team
                 </label>
+                <div className="mb-1.5 flex flex-wrap gap-1">
+                  {PRESET_PLAYERS.map((pc) => (
+                    <button
+                      key={pc}
+                      type="button"
+                      onClick={() => setPlayersPerTeam(pc)}
+                      className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold ${
+                        playersPerTeam === pc
+                          ? "border-[#D4AF37] bg-[#D4AF37] text-[#050811]"
+                          : "border-[#1C2B4A] bg-[#050811] text-slate-300"
+                      }`}
+                    >
+                      {pc}
+                    </button>
+                  ))}
+                </div>
                 <input
                   type="number"
                   min={2}
@@ -428,17 +463,37 @@ export function AdminDashboardClient({
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-300">
-                  Innings per Team
+                  Innings &amp; Stage
                 </label>
                 <select
                   value={inningsPerTeam}
                   onChange={(e) =>
                     setInningsPerTeam(Number(e.target.value) as 1 | 2)
                   }
-                  className="w-full rounded-xl border border-[#1C2B4A] bg-[#050811] px-3 py-2 text-xs text-white"
+                  className="mb-1.5 w-full rounded-xl border border-[#1C2B4A] bg-[#050811] px-3 py-2 text-xs text-white"
                 >
                   <option value={1}>1 Innings per Team</option>
                   <option value={2}>2 Innings per Team</option>
+                </select>
+                <select
+                  value={stage}
+                  onChange={(e) =>
+                    setStage(
+                      e.target.value as
+                        | "Group Stage"
+                        | "Quarter Final"
+                        | "Semi Final"
+                        | "Third Place"
+                        | "Final"
+                    )
+                  }
+                  className="w-full rounded-xl border border-[#1C2B4A] bg-[#050811] px-3 py-2 text-xs text-white"
+                >
+                  <option value="Group Stage">Group Stage</option>
+                  <option value="Quarter Final">Quarter Final</option>
+                  <option value="Semi Final">Semi Final</option>
+                  <option value="Third Place">Third Place</option>
+                  <option value="Final">Final</option>
                 </select>
               </div>
             </div>

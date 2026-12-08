@@ -123,6 +123,7 @@ export function LiveScorerClient({
   const [showLbwModal, setShowLbwModal] = useState(false);
   const [pendingLbwBatRuns, setPendingLbwBatRuns] = useState(0);
   const [potmId, setPotmId] = useState<string>(match.player_of_match_id ?? "");
+  const [customCommentary, setCustomCommentary] = useState<string>("");
   const [editingBallId, setEditingBallId] = useState<string | null>(null);
   const [editBatRuns, setEditBatRuns] = useState<number>(0);
   const [editExtraRuns, setEditExtraRuns] = useState<number>(0);
@@ -247,6 +248,7 @@ export function LiveScorerClient({
           dismissedPlayerId: wicketMode ? dismissedPlayerId || strikerId : null,
           fielderId: wicketMode && fielderId ? fielderId : null,
           lbwReview: confirmedLbw ?? null,
+          customCommentary: customCommentary.trim() || undefined,
           clientSubmissionId: submissionId,
         }),
       });
@@ -258,6 +260,7 @@ export function LiveScorerClient({
       setWicketMode(false);
       setFielderId("");
       setDismissedPlayerId("");
+      setCustomCommentary("");
       setShowLbwModal(false);
       setNotice("Ball scored and broadcasted live.");
       await refreshBundle();
@@ -697,6 +700,22 @@ export function LiveScorerClient({
             </button>
           </div>
 
+          {/* Prompts for Incoming Batter / Next Bowler */}
+          {(computed.needsNewBatter || computed.needsNewBowler) && (
+            <div className="rounded-2xl border border-amber-500/50 bg-amber-500/10 p-4 text-xs text-amber-200">
+              {computed.needsNewBatter && (
+                <p className="font-bold">
+                  Wicket fallen! Select the incoming batter in the Striker/Non-Striker dropdown below and click &quot;Update Lineup&quot; (or score directly once selected).
+                </p>
+              )}
+              {computed.needsNewBowler && (
+                <p className="font-bold">
+                  Over completed! Select the next bowler (cannot be the same bowler who just finished the over) and click &quot;Update Lineup&quot;.
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Active Striker, Non-Striker & Bowler */}
           <div className="grid gap-3 md:grid-cols-4">
             <div>
@@ -884,6 +903,19 @@ export function LiveScorerClient({
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Optional Custom Commentary */}
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase text-slate-400">
+              Custom Commentary (Optional)
+            </label>
+            <input
+              value={customCommentary}
+              onChange={(e) => setCustomCommentary(e.target.value)}
+              placeholder="Leave blank for automatic MCC ball-by-ball commentary..."
+              className="w-full rounded-xl border border-[#1C2B4A] bg-[#050811] px-3 py-2 text-xs text-white"
+            />
           </div>
 
           {/* Primary Run Scoring Keypad */}

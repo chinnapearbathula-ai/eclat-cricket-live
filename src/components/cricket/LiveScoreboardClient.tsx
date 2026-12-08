@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { motion } from "framer-motion";
 import {
   Activity,
   Award,
@@ -10,13 +11,34 @@ import {
   Radio,
   RefreshCw,
   Users,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useRealtimeMatch } from "./RealtimeMatchProvider";
 import { recomputeInningsState } from "@/lib/cricket/engine";
 import { formatMatchDate } from "@/lib/utils";
 
+function formatSyncTime(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
+}
+
 export function LiveScoreboardClient() {
-  const { bundle, connectionState, refreshNow } = useRealtimeMatch();
+  const {
+    bundle,
+    connectionState,
+    lastSyncedAt,
+    soundEnabled,
+    toggleSound,
+    refreshNow,
+  } = useRealtimeMatch();
   const { match, innings, ballEvents, playersById, teamsById, playingXI } = bundle;
 
   const activeInnings =
@@ -66,7 +88,10 @@ export function LiveScoreboardClient() {
       ? computed.overSummaries[computed.overSummaries.length - 1]
       : null;
 
-  const recentBalls = [...activeBalls].reverse().slice(0, 18);
+  const recentSixBalls = activeBalls.slice(-6);
+  const recentCommentary = [...activeBalls].reverse().slice(0, 20);
+  const latestBallId =
+    activeBalls.length > 0 ? activeBalls[activeBalls.length - 1].id : null;
 
   const teamAXI = playingXI.filter(
     (x) => x.team_id === match.team_a_id && !x.is_substitute
@@ -74,6 +99,13 @@ export function LiveScoreboardClient() {
   const teamBXI = playingXI.filter(
     (x) => x.team_id === match.team_b_id && !x.is_substitute
   );
+
+  const connectionLabel =
+    connectionState === "live"
+      ? "LIVE – Connected"
+      : connectionState === "reconnecting"
+        ? "Reconnecting"
+        : "Offline";
 
   return (
     <div className="space-y-6">
@@ -101,13 +133,38 @@ export function LiveScoreboardClient() {
                   : "border-amber-500/40 bg-amber-500/15 text-amber-300"
               }`}
             >
-              <Radio className="h-3 w-3" />
+              <Radio
+                className={`h-3 w-3 ${
+                  connectionState === "live" ? "animate-pulse" : ""
+                }`}
+              />
               {match.status === "live"
-                ? connectionState === "live"
-                  ? "LIVE • REALTIME"
-                  : "LIVE • SYNCING"
-                : match.status.replace("_", " ").toUpperCase()}
+                ? connectionLabel
+                : `${match.status.replace("_", " ").toUpperCase()} • ${connectionLabel}`}
             </span>
+
+            <button
+              type="button"
+              onClick={() => void toggleSound()}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                soundEnabled
+                  ? "border-[#D4AF37] bg-[#D4AF37]/20 text-[#F6DC82]"
+                  : "border-[#1C2B4A] bg-[#0B1221] text-slate-300 hover:border-[#D4AF37]/40"
+              }`}
+              title="Toggle stadium broadcast sound effects"
+            >
+              {soundEnabled ? (
+                <>
+                  <Volume2 className="h-3.5 w-3.5" />
+                  SOUND ON
+                </>
+              ) : (
+                <>
+                  <VolumeX className="h-3.5 w-3.5" />
+                  MUTE
+                </>
+              )}
+            </button>
 
             <button
               type="button"
@@ -142,9 +199,15 @@ export function LiveScoreboardClient() {
               </div>
 
               <div className="mt-2 flex items-baseline gap-4">
-                <span className="font-mono text-5xl font-black tracking-tight text-white tabular-nums sm:text-6xl">
+                <motion.span
+                  key={`${computed.totalRuns}-${computed.wickets}`}
+                  initial={{ scale: 1.08, color: "#F6DC82" }}
+                  animate={{ scale: 1, color: "#FFFFFF" }}
+                  transition={{ duration: 0.45 }}
+                  className="font-mono text-5xl font-black tracking-tight tabular-nums sm:text-6xl"
+                >
                   {computed.totalRuns}/{computed.wickets}
-                </span>
+                </motion.span>
                 <span className="font-mono text-xl font-semibold text-[#D4AF37] tabular-nums sm:text-2xl">
                   ({computed.oversDisplay} / {match.overs_per_innings} ov)
                 </span>
@@ -242,25 +305,30 @@ export function LiveScoreboardClient() {
           </div>
         )}
 
-        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#1C2B4A]/70 pt-3 text-xs text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <Calendar className="h-3.5 w-3.5 text-[#D4AF37]" />
-            {formatMatchDate(match.match_date)}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 text-[#D4AF37]" />
-            {match.venue}
-          </span>
-          {match.player_of_match && (
-            <span className="inline-flex items-center gap-1.5 text-[#F6DC82]">
-              <Award className="h-3.5 w-3.5" />
-              Player of the Match: {match.player_of_match.full_name}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-[#1C2B4A]/70 pt-3 text-xs text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <span className="inline-flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5 text-[#D4AF37]" />
+              {formatMatchDate(match.match_date)}
             </span>
-          )}
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 text-[#D4AF37]" />
+              {match.venue}
+            </span>
+            {match.player_of_match && (
+              <span className="inline-flex items-center gap-1.5 text-[#F6DC82]">
+                <Award className="h-3.5 w-3.5" />
+                Player of the Match: {match.player_of_match.full_name}
+              </span>
+            )}
+          </div>
+          <span className="font-mono text-[11px] text-slate-400">
+            Last updated: {formatSyncTime(lastSyncedAt)}
+          </span>
         </div>
       </section>
 
-      {/* Live Batters, Bowler & Current Over */}
+      {/* Live Batters, Bowler, Current Over & Recent Six Balls */}
       {activeInnings && computed && (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-5 lg:col-span-7">
@@ -294,7 +362,12 @@ export function LiveScoreboardClient() {
                     return (
                       <tr key={item.id ?? idx} className="text-slate-100">
                         <td className="py-2.5 pr-3 font-semibold">
-                          {player?.full_name ?? "Batter"}
+                          <Link
+                            href={`/players/${item.id}`}
+                            className="hover:text-[#F6DC82]"
+                          >
+                            {player?.full_name ?? "Batter"}
+                          </Link>
                           {item.isStriker && (
                             <span className="ml-1.5 text-[#D4AF37]">*</span>
                           )}
@@ -327,11 +400,18 @@ export function LiveScoreboardClient() {
                 <span className="font-bold uppercase tracking-wider text-slate-400">
                   Current Bowler
                 </span>
-                <span className="font-semibold text-white">
-                  {currentBowlerId
-                    ? playersById[currentBowlerId]?.full_name ?? "Bowler"
-                    : "Awaiting selection"}
-                </span>
+                {currentBowlerId ? (
+                  <Link
+                    href={`/players/${currentBowlerId}`}
+                    className="font-semibold text-white hover:text-[#F6DC82]"
+                  >
+                    {playersById[currentBowlerId]?.full_name ?? "Bowler"}
+                  </Link>
+                ) : (
+                  <span className="font-semibold text-slate-400">
+                    Awaiting selection
+                  </span>
+                )}
               </div>
               {bowlerCard && (
                 <div className="mt-2 grid grid-cols-5 gap-2 rounded-xl border border-[#1C2B4A] bg-[#080E1C] p-3 text-center text-xs">
@@ -370,7 +450,7 @@ export function LiveScoreboardClient() {
             </div>
           </div>
 
-          {/* This Over + Partnership */}
+          {/* This Over, Recent 6 Balls + Partnership */}
           <div className="space-y-4 rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-5 lg:col-span-5">
             <div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
@@ -380,22 +460,25 @@ export function LiveScoreboardClient() {
               </h2>
               <div className="mt-3 flex flex-wrap gap-2">
                 {currentOverSummary ? (
-                  currentOverSummary.balls.map((b) => (
-                    <span
-                      key={b.id}
-                      className={`inline-flex h-9 min-w-[2.25rem] items-center justify-center rounded-xl border px-2 font-mono text-xs font-bold tabular-nums ${
-                        b.isWicket
-                          ? "border-rose-500/60 bg-rose-500/20 text-rose-200"
-                          : b.isBoundarySix
-                            ? "border-[#D4AF37] bg-[#D4AF37] text-[#050811]"
-                            : b.isBoundaryFour
-                              ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200"
-                              : "border-[#1C2B4A] bg-[#131E36] text-slate-100"
-                      }`}
-                    >
-                      {b.label}
-                    </span>
-                  ))
+                  currentOverSummary.balls.map((b) => {
+                    const isLatest = b.id === latestBallId;
+                    return (
+                      <span
+                        key={b.id}
+                        className={`inline-flex h-9 min-w-[2.25rem] items-center justify-center rounded-xl border px-2 font-mono text-xs font-bold tabular-nums transition ${
+                          b.isWicket
+                            ? "border-rose-500 bg-rose-500/25 text-rose-200"
+                            : b.isBoundarySix
+                              ? "border-[#D4AF37] bg-[#D4AF37] text-[#050811]"
+                              : b.isBoundaryFour
+                                ? "border-emerald-400 bg-emerald-500/25 text-emerald-200"
+                                : "border-[#1C2B4A] bg-[#131E36] text-slate-100"
+                        } ${isLatest ? "ring-2 ring-[#F6DC82]/70 ring-offset-2 ring-offset-[#0B1221]" : ""}`}
+                      >
+                        {b.label}
+                      </span>
+                    );
+                  })
                 ) : (
                   <p className="text-xs text-slate-400">
                     No deliveries bowled yet in this innings.
@@ -403,6 +486,46 @@ export function LiveScoreboardClient() {
                 )}
               </div>
             </div>
+
+            {recentSixBalls.length > 0 && (
+              <div className="border-t border-[#1C2B4A] pt-3">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Recent 6 Balls
+                </h3>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {recentSixBalls.map((ball) => {
+                    const badgeText =
+                      ball.is_wicket && ball.dismissal_type !== "retired_hurt"
+                        ? "W"
+                        : ball.extra_type === "wide"
+                          ? `${ball.extra_runs}wd`
+                          : ball.extra_type === "no_ball"
+                            ? `${ball.runs_off_bat > 0 ? `${ball.runs_off_bat}+` : ""}nb`
+                            : ball.extra_type === "bye"
+                              ? `${ball.extra_runs}b`
+                              : ball.extra_type === "leg_bye"
+                                ? `${ball.extra_runs}lb`
+                                : String(ball.runs_off_bat);
+                    return (
+                      <span
+                        key={ball.id}
+                        className={`rounded-lg border px-2 py-1 font-mono text-[11px] font-bold ${
+                          ball.is_wicket
+                            ? "border-rose-500/50 bg-rose-500/20 text-rose-200"
+                            : ball.is_boundary_six
+                              ? "border-[#D4AF37] bg-[#D4AF37]/25 text-[#F6DC82]"
+                              : ball.is_boundary_four
+                                ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-200"
+                                : "border-[#1C2B4A] bg-[#080E1C] text-slate-200"
+                        } ${ball.id === latestBallId ? "ring-1 ring-[#F6DC82]" : ""}`}
+                      >
+                        {badgeText}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {computed.partnerships.length > 0 && (
               <div className="border-t border-[#1C2B4A] pt-4">
@@ -439,20 +562,24 @@ export function LiveScoreboardClient() {
             Live Ball-by-Ball Commentary
           </h2>
           <span className="text-xs text-slate-400">
-            Latest {recentBalls.length} deliveries
+            Latest {recentCommentary.length} deliveries
           </span>
         </div>
 
-        {recentBalls.length === 0 ? (
+        {recentCommentary.length === 0 ? (
           <p className="py-6 text-center text-xs text-slate-400">
             Commentary will stream here as each ball is delivered.
           </p>
         ) : (
           <div className="space-y-2.5">
-            {recentBalls.map((ball) => (
+            {recentCommentary.map((ball) => (
               <div
                 key={ball.id}
-                className="flex items-start gap-3 rounded-xl border border-[#1C2B4A]/70 bg-[#080E1C] p-3"
+                className={`flex items-start gap-3 rounded-xl border p-3 ${
+                  ball.id === latestBallId
+                    ? "border-[#D4AF37]/60 bg-[#131E36]/70"
+                    : "border-[#1C2B4A]/70 bg-[#080E1C]"
+                }`}
               >
                 <span className="mt-0.5 shrink-0 rounded-md bg-[#131E36] px-2 py-0.5 font-mono text-[11px] font-bold text-[#D4AF37] tabular-nums">
                   {ball.over_number}.{ball.ball_in_over}
@@ -508,7 +635,10 @@ export function LiveScoreboardClient() {
                       key={entry.id}
                       className="flex items-center justify-between"
                     >
-                      <span>
+                      <Link
+                        href={`/players/${entry.player_id}`}
+                        className="hover:text-[#F6DC82]"
+                      >
                         {entry.batting_order}.{" "}
                         {entry.player?.full_name ?? "Player"}
                         {entry.is_captain && (
@@ -517,7 +647,7 @@ export function LiveScoreboardClient() {
                         {entry.is_wicketkeeper && (
                           <span className="ml-1 text-sky-400">(WK)</span>
                         )}
-                      </span>
+                      </Link>
                       <span className="text-[11px] text-slate-500">
                         {entry.player?.playing_role}
                       </span>

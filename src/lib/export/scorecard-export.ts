@@ -3,8 +3,9 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
-import type { FullMatchBundle } from "@/types/cricket";
-import { recomputeInningsState } from "@/lib/cricket/engine";
+import type { FullMatchBundle, PointsTableRow } from "@/types/cricket";
+import type { PlayerAggregateStat } from "@/lib/supabase/queries";
+import { formatOvers, recomputeInningsState } from "@/lib/cricket/engine";
 import { formatMatchDate } from "@/lib/utils";
 
 export function exportScorecardPdf(bundle: FullMatchBundle): void {
@@ -85,8 +86,9 @@ export function exportScorecardPdf(bundle: FullMatchBundle): void {
       margin: { left: 40, right: 40 },
     });
 
-    const afterBatY = (doc as unknown as { lastAutoTable?: { finalY: number } })
-      .lastAutoTable?.finalY ?? yPos + 60;
+    const afterBatY =
+      (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable
+        ?.finalY ?? yPos + 60;
 
     doc.setFontSize(8.5);
     doc.setTextColor(71, 85, 105);
@@ -212,4 +214,114 @@ export function exportScorecardExcel(bundle: FullMatchBundle): void {
 
   const safeFile = match.match_name.replace(/[^a-z0-9]+/gi, "_").toLowerCase();
   XLSX.writeFile(wb, `eclat_scorecard_${safeFile}.xlsx`);
+}
+
+export function exportPlayerStatsExcel(stats: PlayerAggregateStat[]): void {
+  const wb = XLSX.utils.book_new();
+  const rows: (string | number)[][] = [
+    [
+      "Player",
+      "Employee ID",
+      "Team",
+      "Role",
+      "Matches",
+      "Innings",
+      "Runs",
+      "Balls",
+      "4s",
+      "6s",
+      "Highest",
+      "Average",
+      "Strike Rate",
+      "Overs",
+      "Maidens",
+      "Runs Conceded",
+      "Wickets",
+      "Best",
+      "Economy",
+      "Catches",
+      "Run Outs",
+      "Stumpings",
+      "POTM Awards",
+    ],
+  ];
+
+  for (const s of stats) {
+    rows.push([
+      s.player.full_name,
+      s.player.employee_id,
+      s.team?.name ?? "Unassigned",
+      s.player.playing_role,
+      s.matches,
+      s.inningsBatted,
+      s.runs,
+      s.ballsFaced,
+      s.fours,
+      s.sixes,
+      s.highestScore,
+      s.average,
+      s.strikeRate,
+      formatOvers(s.ballsBowled),
+      s.maidens,
+      s.runsConceded,
+      s.wickets,
+      s.bestBowling,
+      s.economy,
+      s.catches,
+      s.runOuts,
+      s.stumpings,
+      s.potmAwards,
+    ]);
+  }
+
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Player Statistics");
+  XLSX.writeFile(wb, "eclat_cricket_player_statistics.xlsx");
+}
+
+export function exportPointsTableExcel(rowsData: PointsTableRow[]): void {
+  const wb = XLSX.utils.book_new();
+  const rows: (string | number)[][] = [
+    ["Rank", "Team", "Played", "Won", "Lost", "Tied", "No Result", "Net Run Rate", "Points"],
+  ];
+
+  rowsData.forEach((row, idx) => {
+    rows.push([
+      idx + 1,
+      row.team?.name ?? "Team",
+      row.played,
+      row.won,
+      row.lost,
+      row.tied,
+      row.no_result,
+      Number(row.net_run_rate),
+      row.points,
+    ]);
+  });
+
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Points Table");
+  XLSX.writeFile(wb, "eclat_cricket_points_table.xlsx");
+}
+
+export function exportMatchResultsExcel(matches: FullMatchBundle["match"][]): void {
+  const wb = XLSX.utils.book_new();
+  const rows: (string | number)[][] = [
+    ["Match Name", "Team A", "Team B", "Date", "Venue", "Format", "Status", "Result", "Player of the Match"],
+  ];
+
+  for (const m of matches) {
+    rows.push([
+      m.match_name,
+      m.team_a?.name ?? "Team A",
+      m.team_b?.name ?? "Team B",
+      formatMatchDate(m.match_date),
+      m.venue,
+      `${m.overs_per_innings} Overs`,
+      m.status.toUpperCase(),
+      m.result_summary ?? "Pending",
+      m.player_of_match?.full_name ?? "TBD",
+    ]);
+  }
+
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Match Results");
+  XLSX.writeFile(wb, "eclat_cricket_match_results.xlsx");
 }
