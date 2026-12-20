@@ -194,6 +194,10 @@ export function RealtimeMatchProvider({
           setLatestTeluguEntry(payload.entry);
           return;
         }
+        if (payload?.type === "telugu_settings_changed") {
+          setLastBallBroadcastAt(Date.now());
+          return;
+        }
         if (payload?.type === "ball_insert") {
           setLastBallBroadcastAt(Date.now());
           if (payload.ball?.id) {

@@ -23,6 +23,7 @@ import {
   resumeTeluguSpeech,
   speakTeluguCommentary,
   stopTeluguSpeech,
+  unlockTeluguAudio,
 } from "@/lib/audio/telugu-tts";
 import type { TeluguCommentaryEntry } from "@/types/cricket";
 
@@ -228,9 +229,10 @@ export function TeluguCommentaryPanel({
           setIsSpeaking(false);
           setIsPaused(false);
         },
-        onError: () => {
+        onError: (reason) => {
           setIsSpeaking(false);
           setIsPaused(false);
+          if (reason) setErrorMsg(reason);
         },
       });
     },
@@ -320,13 +322,15 @@ export function TeluguCommentaryPanel({
 
   useEffect(() => {
     if (!commentaryOnRef.current || lastBallBroadcastAt === 0) return;
-    setGenerating(true);
+    if (matchStatus === "live" && enabledForMatch) {
+      setGenerating(true);
+    }
     if (genTimerRef.current) clearTimeout(genTimerRef.current);
     genTimerRef.current = setTimeout(() => {
       setGenerating(false);
       void fetchCommentary(false);
-    }, 2200);
-  }, [lastBallBroadcastAt, fetchCommentary]);
+    }, 1800);
+  }, [lastBallBroadcastAt, matchStatus, enabledForMatch, fetchCommentary]);
 
   // Realtime DB subscription + active fallback sync when user Commentary is ON
   useEffect(() => {
@@ -405,23 +409,29 @@ export function TeluguCommentaryPanel({
     });
   }
 
-  function handleToggleVoice() {
+  async function handleToggleVoice() {
     const next = !voiceOn;
     setVoiceOn(next);
+    setErrorMsg(null);
     if (!next) {
       stopTeluguSpeech();
       setIsSpeaking(false);
       setIsPaused(false);
-    } else if (history[0] && commentaryOn && !isMuted) {
-      // Speak latest line immediately as part of user gesture
-      setIsPaused(false);
-      speakTeluguCommentary({
-        text: history[0].commentary_text,
-        muted: isMuted,
-        onStart: () => setIsSpeaking(true),
-        onEnd: () => setIsSpeaking(false),
-        onError: () => setIsSpeaking(false),
-      });
+    } else {
+      await unlockTeluguAudio();
+      if (history[0] && commentaryOn && !isMuted) {
+        setIsPaused(false);
+        speakTeluguCommentary({
+          text: history[0].commentary_text,
+          muted: isMuted,
+          onStart: () => setIsSpeaking(true),
+          onEnd: () => setIsSpeaking(false),
+          onError: (reason) => {
+            setIsSpeaking(false);
+            if (reason) setErrorMsg(reason);
+          },
+        });
+      }
     }
     void persistPrefs({
       commentaryEnabled: commentaryOn,
@@ -445,8 +455,8 @@ export function TeluguCommentaryPanel({
     });
   }
 
-  function handlePlayPauseVoice() {
-    if (!speechSupported || !voiceOn || isMuted) return;
+  async function handlePlayPauseVoice() {
+    if (!speechSupported || !commentaryOn || isMuted) return;
     if (isSpeaking && !isPaused) {
       pauseTeluguSpeech();
       setIsPaused(true);
@@ -454,6 +464,8 @@ export function TeluguCommentaryPanel({
       resumeTeluguSpeech();
       setIsPaused(false);
     } else if (history[0]) {
+      setErrorMsg(null);
+      await unlockTeluguAudio();
       speakTeluguCommentary({
         text: history[0].commentary_text,
         muted: isMuted,
@@ -465,9 +477,10 @@ export function TeluguCommentaryPanel({
           setIsSpeaking(false);
           setIsPaused(false);
         },
-        onError: () => {
+        onError: (reason) => {
           setIsSpeaking(false);
           setIsPaused(false);
+          if (reason) setErrorMsg(reason);
         },
       });
     }
@@ -523,11 +536,11 @@ export function TeluguCommentaryPanel({
           <button
             type="button"
             disabled={!speechSupported || !commentaryOn}
-            onClick={handleToggleVoice}
+            onClick={() => void handleToggleVoice()}
             title={
               speechSupported
                 ? "Toggle automatic Telugu AI voice"
-                : "Telugu speech synthesis not supported on this browser"
+                : "Telugu audio playback not supported on this browser"
             }
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
               voiceOn && commentaryOn
@@ -540,15 +553,15 @@ export function TeluguCommentaryPanel({
             ) : (
               <MicOff className="h-3.5 w-3.5" />
             )}
-            Voice {voiceOn ? "ON" : "OFF"}
+            Telugu Voice {voiceOn ? "ON" : "OFF"}
           </button>
 
-          {speechSupported && commentaryOn && voiceOn && (
+          {speechSupported && commentaryOn && (
             <>
               <button
                 type="button"
                 disabled={!latest || isMuted}
-                onClick={handlePlayPauseVoice}
+                onClick={() => void handlePlayPauseVoice()}
                 className="inline-flex items-center gap-1 rounded-xl border border-[#1C2B4A] bg-[#0B1221] px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-[#D4AF37]/40 disabled:opacity-50"
               >
                 {isSpeaking && !isPaused ? (
@@ -559,32 +572,34 @@ export function TeluguCommentaryPanel({
                 ) : (
                   <>
                     <Play className="h-3.5 w-3.5" />
-                    {isPaused ? "Resume" : "Play"}
+                    {isPaused ? "Resume" : "Listen Telugu"}
                   </>
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
-                  isMuted
-                    ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                    : "border-[#1C2B4A] bg-[#0B1221] text-slate-300"
-                }`}
-              >
-                {isMuted ? (
-                  <>
-                    <VolumeX className="h-3.5 w-3.5" />
-                    Muted
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="h-3.5 w-3.5" />
-                    Unmuted
-                  </>
-                )}
-              </button>
+              {voiceOn && (
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+                    isMuted
+                      ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                      : "border-[#1C2B4A] bg-[#0B1221] text-slate-300"
+                  }`}
+                >
+                  {isMuted ? (
+                    <>
+                      <VolumeX className="h-3.5 w-3.5" />
+                      Muted
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="h-3.5 w-3.5" />
+                      Unmuted
+                    </>
+                  )}
+                </button>
+              )}
             </>
           )}
         </div>

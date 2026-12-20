@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Bot,
   Check,
   ClipboardList,
   Flag,
   Pause,
   Play,
+  Power,
   RotateCcw,
   Users,
 } from "lucide-react";
@@ -19,7 +21,10 @@ import type {
   FullMatchBundle,
   LbwReview,
   Player,
+  TeluguCommentaryEntry,
+  TeluguCommentarySettings,
 } from "@/types/cricket";
+import { isMatchCommentaryEnabled } from "@/lib/ai/telugu-commentary";
 import {
   getTeamPlayersCount,
   recomputeInningsState,
@@ -132,6 +137,84 @@ export function LiveScorerClient({
     useState<DismissalType | "">("");
   const [editFielderId, setEditFielderId] = useState<string>("");
   const [editCommentary, setEditCommentary] = useState<string>("");
+  const [teluguSettings, setTeluguSettings] =
+    useState<TeluguCommentarySettings | null>(null);
+  const [latestTeluguLine, setLatestTeluguLine] =
+    useState<TeluguCommentaryEntry | null>(null);
+  const [teluguBusy, setTeluguBusy] = useState(false);
+
+  const loadTeluguStatus = useCallback(async () => {
+    try {
+      const res = await fetch(
+        `/api/admin/telugu-commentary?matchId=${match.id}&t=${Date.now()}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        settings?: TeluguCommentarySettings;
+        history?: TeluguCommentaryEntry[];
+      };
+      if (json.settings) setTeluguSettings(json.settings);
+      setLatestTeluguLine((json.history ?? [])[0] ?? null);
+    } catch {
+      // Non-fatal
+    }
+  }, [match.id]);
+
+  useEffect(() => {
+    void loadTeluguStatus();
+  }, [loadTeluguStatus]);
+
+  const teluguCommentaryRunning = isMatchCommentaryEnabled(
+    teluguSettings,
+    match.id
+  );
+
+  async function handleToggleTeluguMatchCommentary() {
+    if (!teluguSettings) return;
+    setTeluguBusy(true);
+    setError(null);
+    try {
+      const nextEnable = !teluguCommentaryRunning;
+      const nextDisabled = new Set(teluguSettings.disabled_match_ids ?? []);
+      const nextSelected = new Set(teluguSettings.selected_match_ids ?? []);
+
+      if (teluguSettings.match_filter_mode === "selected") {
+        if (nextEnable) nextSelected.add(match.id);
+        else nextSelected.delete(match.id);
+      } else {
+        if (nextEnable) nextDisabled.delete(match.id);
+        else nextDisabled.add(match.id);
+      }
+
+      const res = await fetch("/api/admin/telugu-commentary", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(nextEnable && !teluguSettings.is_enabled
+            ? { is_enabled: true }
+            : {}),
+          disabled_match_ids: Array.from(nextDisabled),
+          selected_match_ids: Array.from(nextSelected),
+          notifyMatchId: match.id,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to toggle commentary");
+      setTeluguSettings(json.settings);
+      setNotice(
+        nextEnable
+          ? "AI Telugu Commentary is now RUNNING for this match."
+          : "AI Telugu Commentary is now STOPPED (not running) for this match."
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to toggle commentary"
+      );
+    } finally {
+      setTeluguBusy(false);
+    }
+  }
 
   async function refreshBundle() {
     const res = await fetch(`/api/public/matches/${match.id}?t=${Date.now()}`, {
@@ -268,6 +351,9 @@ export function LiveScorerClient({
       setShowLbwModal(false);
       setNotice("Ball scored and broadcasted live.");
       await refreshBundle();
+      setTimeout(() => {
+        void loadTeluguStatus();
+      }, 900);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Scoring error");
     } finally {
@@ -513,6 +599,46 @@ export function LiveScorerClient({
                 </button>
               )}
           </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1C2B4A] pt-3">
+            <div className="flex items-center gap-2">
+              <Bot className="h-4 w-4 text-[#D4AF37]" />
+              <div>
+                <p className="text-xs font-bold text-white">
+                  AI Telugu Commentary
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  {teluguCommentaryRunning
+                    ? "Running live on ball events"
+                    : "Not running (paused for this match)"}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={teluguBusy || !teluguSettings}
+              onClick={() => void handleToggleTeluguMatchCommentary()}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition ${
+                teluguCommentaryRunning
+                  ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30"
+                  : "border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+              }`}
+            >
+              <Power className="h-3.5 w-3.5" />
+              {teluguCommentaryRunning
+                ? "Running (Click to Stop)"
+                : "Not Running (Click to Run)"}
+            </button>
+          </div>
+
+          {latestTeluguLine && (
+            <div className="rounded-xl border border-[#1C2B4A] bg-[#080E1C] px-3 py-2 text-[11px] text-slate-300">
+              <span className="font-bold text-[#F6DC82]">
+                Latest ({latestTeluguLine.over_number}.{latestTeluguLine.ball_number}):{" "}
+              </span>
+              {latestTeluguLine.commentary_text}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1C2B4A] pt-3">
             <p className="text-[11px] text-slate-400">

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getConfiguredAiProviderInfo } from "@/lib/ai/telugu-commentary";
 import { requireAdminApi } from "@/lib/supabase/admin-auth";
-import { logAdminAudit } from "@/lib/supabase/match-writer";
+import { broadcastMatchUpdate, logAdminAudit } from "@/lib/supabase/match-writer";
 import {
   generateAndPersistTeluguCommentary,
   getOrCreateTeluguSettings,
@@ -80,6 +80,7 @@ const patchSettingsSchema = z.object({
   situation_humour: z.boolean().optional(),
   family_safe: z.boolean().optional(),
   language_mode: z.enum(["telugu_only", "telugu_english"]).optional(),
+  notifyMatchId: z.string().uuid().optional(),
 });
 
 export async function PATCH(req: Request) {
@@ -106,10 +107,12 @@ export async function PATCH(req: Request) {
 
   await getOrCreateTeluguSettings(supabase);
 
+  const { notifyMatchId, ...updateFields } = parsed.data;
+
   const { data: updated, error } = await supabase
     .from("telugu_commentary_settings")
     .update({
-      ...parsed.data,
+      ...updateFields,
       updated_at: new Date().toISOString(),
     })
     .eq("scope", "global")
@@ -126,8 +129,14 @@ export async function PATCH(req: Request) {
     action: "update_telugu_commentary_settings",
     entityType: "telugu_commentary_settings",
     entityId: updated.id,
-    details: parsed.data,
+    details: updateFields,
   });
+
+  if (notifyMatchId) {
+    await broadcastMatchUpdate(notifyMatchId, {
+      type: "telugu_settings_changed",
+    });
+  }
 
   return NextResponse.json({ settings: updated });
 }
