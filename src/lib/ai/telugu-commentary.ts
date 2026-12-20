@@ -159,7 +159,14 @@ export function classifyCommentaryCategory(
   }
   if (ball.is_boundary_six || ball.runs_off_bat >= 6) return "six";
   if (ball.is_boundary_four || ball.runs_off_bat === 4) return "four";
-  if (ctx.isFinalOver && ball.total_runs <= 1) return "last_over";
+  if (
+    ctx.isFinalOver &&
+    ctx.oversLimit >= 2 &&
+    ball.ball_in_over === 1 &&
+    ball.total_runs <= 1
+  ) {
+    return "last_over";
+  }
   if (ball.total_runs === 0) return "dot_ball";
   if (ball.total_runs === 1) return "single";
   if (ball.total_runs === 2) return "double";
@@ -388,6 +395,8 @@ export function generateContextualTeluguFallback(
         : `మెరుపు సిక్సర్! ${s} పూర్తి శక్తితో టైమింగ్ చేయడంతో బంతి బౌండరీ దాటి పోయింది (${overLabel}).`,
       `క్లీన్ హిట్! ${b} బౌలింగ్‌లో ${s} నేరుగా బంతిని లాంగ్-ఆన్ మీదుగా పంపించాడు — అభిమానుల్లో సందడి మొదలైంది!${partnerNote}`,
       `వాహ్ ${s}! పిచ్‌పై కాలు మోపి మరీ కొట్టిన ఈ సిక్సర్ జట్టుకు కొత్త ఉత్సాహాన్ని ఇచ్చింది, ${ctx.battingTeamName} ${score}.`,
+      `సూపర్ టైమింగ్! ${s} బంతిని మిడిల్ చేసి స్టాండ్స్ దాటించడంతో ${ctx.battingTeamName} స్కోరు ${score}కు దూసుకెళ్లింది.`,
+      `స్టేడియం దద్దరిల్లే సిక్స్! ${b} లెంగ్త్ మిస్ అవ్వగానే ${s} ఏమాత్రం జాలి లేకుండా బంతిని బయటకు పంపించాడు (${overLabel}).`,
     ],
     four: [
       `${s} బ్యాట్ నుంచి క్లాసిక్ బౌండరీ! గ్యాప్‌ను ఖచ్చితంగా చూసి నాలుగు పరుగులు రాబట్టాడు (${overLabel}).`,
@@ -396,6 +405,8 @@ export function generateContextualTeluguFallback(
         : `కవర్స్ మీదుగా పవర్‌ఫుల్ ఫోర్! ${s} ఇప్పుడు ${ctx.strikerStats.runs} పరుగుల వద్ద ఆత్మవిశ్వాసంతో ఆడుతున్నాడు.${chaseNote}`,
       `${b} కాస్త లూజ్ డెలివరీ వేయగానే ${s} ఏమాత్రం వదలకుండా బౌండరీకి పంపించాడు — స్కోరు ${score}.`,
       `బంతి బ్యాట్ మిడిల్‌కు తగిలి బుల్లెట్ లా బౌండరీ లైన్ దాటింది! ${ctx.battingTeamName} ఖాతాలో మరో నాలుగు రన్స్.`,
+      `చక్కటి ప్లేస్‌మెంట్! ఫీల్డర్ల మధ్య గ్యాప్ కనిపించగానే ${s} సునాయాసంగా బౌండరీ సాధించాడు (${score}).`,
+      `లవ్లీ షాట్! ${s} ఫ్రంట్ ఫుట్ పైకి వచ్చి కొట్టిన స్ట్రెయిట్ డ్రైవ్‌కు నాలుగు పరుగులు వచ్చాయి.${chaseNote}`,
     ],
     wicket: [
       `అయ్యో! కీలక సమయంలో ${s} అవుట్ అయ్యాడు (${ctx.strikerStats.runs} రన్స్). ${b} అద్భుత డెలివరీతో ${ctx.bowlingTeamName} జట్టును మళ్ళీ గేమ్‌లోకి తీసుకొచ్చాడు!`,
@@ -403,6 +414,7 @@ export function generateContextualTeluguFallback(
       allowHumour
         ? `బ్యాట్స్‌మన్ గారు పెద్ద షాట్ ఆడదామని ప్లాన్ వేశారు కానీ ${b} వేరే స్క్రిప్ట్ రాసి వికెట్ ఎగరగొట్టాడు — డ్రెస్సింగ్ రూమ్‌లో ఒక్కసారిగా సైలెన్స్!`
         : `అద్భుతమైన బౌలింగ్! ${b} క్రమశిక్షణతో వేసిన బంతికి ${s} వికెట్ కోల్పోయాడు, ఇప్పుడు ${ctx.battingTeamName} ${score}.`,
+      `మ్యాచ్ మలుపు తిప్పే వికెట్! ${b} ప్లాన్ అద్భుతంగా పనిచేసింది, ${s} ఇన్నింగ్స్ ఇక్కడితో ముగిసింది (${score}).`,
     ],
     run_out: [
       `రన్ అవుట్ డ్రామా! క్రీజ్ లోకి పరుగెత్తే లోపే ఫీల్డింగ్ మెరుపులా పనిచేసి వికెట్లు పడగొట్టింది — బ్యాట్స్‌మన్ నిరాశతో వెనుదిరిగాడు.`,
@@ -420,11 +432,14 @@ export function generateContextualTeluguFallback(
         ? `${s} గారు సింగిల్ కోసం పిచ్ సగం దాకా వచ్చి వెనక్కి వెళ్లారు, ${b} ఈ ఓవర్‌లో ఒక్క ఫ్రీ రన్ కూడా ఇవ్వనంటున్నాడు!`
         : `కట్టుదిట్టమైన బౌలింగ్! ${b} స్పీడ్ వేరియేషన్‌తో ${s}ను కట్టడి చేశాడు.${chaseNote}`,
       `డాట్ బాల్! స్కోర్ బోర్డు కదలకపోవడంతో ${ctx.battingTeamName} బ్యాటర్లపై కొంచెం ప్రెజర్ పెరుగుతోంది (${score}).`,
+      `టైట్ డెలివరీ! బ్యాట్ ఎడ్జ్ దగ్గరగా వెళ్లినా పరుగు రాకుండా ఆపేశాడు ${b} (${overLabel}).`,
+      `బౌలింగ్ సూపర్బ్! ${b} స్టంప్స్ లైన్‌లోనే ఉంచి ${s}కు షాట్ కొట్టే ఛాన్స్ ఇవ్వలేదు.`,
     ],
     single: [
       `సులభంగా సింగిల్ తీసి స్ట్రైక్ రొటేట్ చేసిన ${s} — నాన్-స్ట్రైక్‌లో ఉన్న ${ns}కు ఇప్పుడు బ్యాటింగ్ ఛాన్స్.${partnerNote}`,
       `స్మార్ట్ క్రికెట్! గ్యాప్‌లో నెట్టి ఒక్క రన్ రాబట్టారు, ${ctx.battingTeamName} ${score} (${overLabel}).`,
       `ప్రెజర్ తగ్గించుకోవడానికి చక్కటి సింగిల్! రన్ రేట్ ${ctx.currentRunRate.toFixed(2)} వద్ద కొనసాగుతోంది.`,
+      `వికెట్ల మధ్య చురుకైన పరుగుతో స్ట్రైక్ మార్చుకున్నారు — ${s} & ${ns} తెలివిగా ఇన్నింగ్స్ నడిపిస్తున్నారు.`,
     ],
     double: [
       `వెల్ రన్! ${s} మరియు ${ns} మధ్య అద్భుతమైన రన్నింగ్ బిట్వీన్ ది వికెట్స్ — సులువుగా రెండు పరుగులు పూర్తయ్యాయి.`,
@@ -474,13 +489,21 @@ export function generateContextualTeluguFallback(
   };
 
   const candidates = pools[category] ?? pools.general;
-  const recentSet = new Set(
-    recentHistory.slice(0, 12).map((h) => h.commentary_text.trim())
+  const recentTexts = recentHistory.slice(0, 12).map((h) => h.commentary_text.trim());
+  const recentSet = new Set(recentTexts);
+  const recentPrefixes = new Set(
+    recentTexts.slice(0, 5).map((t) => t.slice(0, 18))
   );
   const seed = hashSeed(
-    `${ctx.match.id}:${ctx.innings.id}:${overLabel}:${ctx.teamRuns}:${ctx.teamWickets}`
+    `${ctx.match.id}:${ctx.innings.id}:${ctx.ball?.sequence_number ?? 0}:${overLabel}:${ctx.teamRuns}:${ctx.teamWickets}`
   );
 
+  for (let offset = 0; offset < candidates.length; offset++) {
+    const pick = candidates[(seed + offset) % candidates.length].trim();
+    if (!recentSet.has(pick) && !recentPrefixes.has(pick.slice(0, 18))) {
+      return { text: pick, category };
+    }
+  }
   for (let offset = 0; offset < candidates.length; offset++) {
     const pick = candidates[(seed + offset) % candidates.length].trim();
     if (!recentSet.has(pick)) {
@@ -489,7 +512,7 @@ export function generateContextualTeluguFallback(
   }
 
   return {
-    text: `${candidates[seed % candidates.length].trim()} (${overLabel} • ${score})`,
+    text: `${overLabel} (${score}) వద్ద ${candidates[seed % candidates.length].trim()}`,
     category,
   };
 }

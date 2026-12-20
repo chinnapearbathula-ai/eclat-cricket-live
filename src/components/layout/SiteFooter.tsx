@@ -23,7 +23,7 @@ export function SiteFooter() {
           <Link href="/players" className="hover:text-[#F6DC82]">
             Player Stats
           </Link>
-          <Link href="/admin" className="hover:text-[#F6DC82]">
+          <Link href="/admin" prefetch={false} className="hover:text-[#F6DC82]">
             Admin Portal
           </Link>
         </div>

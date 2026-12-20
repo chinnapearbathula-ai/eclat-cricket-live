@@ -23,11 +23,13 @@ import { TeluguCommentaryPanel } from "./TeluguCommentaryPanel";
 import { formatMatchDate } from "@/lib/utils";
 
 function formatSyncTime(iso: string): string {
+  if (!iso) return "Syncing...";
   try {
     return new Intl.DateTimeFormat("en-IN", {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
+      timeZone: "Asia/Kolkata",
     }).format(new Date(iso));
   } catch {
     return "";

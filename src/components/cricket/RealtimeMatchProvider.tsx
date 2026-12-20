@@ -17,7 +17,11 @@ import {
   playCricketSound,
   unlockCricketAudio,
 } from "@/lib/audio/cricket-sfx";
-import type { BallEvent, FullMatchBundle } from "@/types/cricket";
+import type {
+  BallEvent,
+  FullMatchBundle,
+  TeluguCommentaryEntry,
+} from "@/types/cricket";
 import { BroadcastAnimationOverlay } from "./BroadcastAnimationOverlay";
 
 interface RealtimeMatchContextValue {
@@ -27,6 +31,8 @@ interface RealtimeMatchContextValue {
   soundEnabled: boolean;
   toggleSound: () => Promise<void>;
   activeAnimation: BallAnimationEvent | null;
+  latestTeluguEntry: TeluguCommentaryEntry | null;
+  lastBallBroadcastAt: number;
   refreshNow: () => Promise<void>;
 }
 
@@ -47,12 +53,13 @@ export function RealtimeMatchProvider({
   const [connectionState, setConnectionState] = useState<
     "live" | "reconnecting" | "offline"
   >("reconnecting");
-  const [lastSyncedAt, setLastSyncedAt] = useState<string>(
-    new Date().toISOString()
-  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>("");
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [activeAnimation, setActiveAnimation] =
     useState<BallAnimationEvent | null>(null);
+  const [latestTeluguEntry, setLatestTeluguEntry] =
+    useState<TeluguCommentaryEntry | null>(null);
+  const [lastBallBroadcastAt, setLastBallBroadcastAt] = useState<number>(0);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const animTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -65,6 +72,10 @@ export function RealtimeMatchProvider({
   const matchStatusRef = useRef(initialBundle.match.status);
 
   const matchId = initialBundle.match.id;
+
+  useEffect(() => {
+    setLastSyncedAt(new Date().toISOString());
+  }, []);
 
   useEffect(() => {
     playersByIdRef.current = bundle.playersById;
@@ -173,10 +184,26 @@ export function RealtimeMatchProvider({
       { event: "match_update" },
       (msg) => {
         const payload = msg.payload as
-          | { type?: string; ball?: BallEvent }
+          | {
+              type?: string;
+              ball?: BallEvent;
+              entry?: TeluguCommentaryEntry;
+            }
           | undefined;
-        if (payload?.type === "ball_insert" && payload.ball?.id) {
-          triggerAnimationForBall(payload.ball);
+        if (payload?.type === "telugu_commentary" && payload.entry) {
+          setLatestTeluguEntry(payload.entry);
+          return;
+        }
+        if (payload?.type === "ball_insert") {
+          setLastBallBroadcastAt(Date.now());
+          if (payload.ball?.id) {
+            triggerAnimationForBall(payload.ball);
+          }
+        } else if (
+          payload?.type === "ball_undo" ||
+          payload?.type === "ball_edit"
+        ) {
+          setLastBallBroadcastAt(Date.now());
         }
         void refreshNow();
       }
@@ -273,6 +300,8 @@ export function RealtimeMatchProvider({
         soundEnabled,
         toggleSound,
         activeAnimation,
+        latestTeluguEntry,
+        lastBallBroadcastAt,
         refreshNow,
       }}
     >

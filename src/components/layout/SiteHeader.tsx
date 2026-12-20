@@ -62,6 +62,7 @@ export function SiteHeader() {
         <div className="flex items-center gap-2">
           <Link
             href="/admin"
+            prefetch={false}
             className="hidden items-center gap-1.5 rounded-lg border border-[#1C2B4A] bg-[#0B1221] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-[#D4AF37]/50 hover:text-[#F6DC82] sm:inline-flex"
           >
             <ShieldCheck className="h-3.5 w-3.5 text-[#D4AF37]" />
@@ -105,6 +106,7 @@ export function SiteHeader() {
             })}
             <Link
               href="/admin"
+              prefetch={false}
               onClick={() => setMobileOpen(false)}
               className="col-span-2 mt-1 flex items-center justify-center gap-1.5 rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-3 py-2 text-xs font-semibold text-[#F6DC82]"
             >

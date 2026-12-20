@@ -14,6 +14,7 @@ export function formatMatchDate(iso: string): string {
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: "Asia/Kolkata",
     }).format(new Date(iso));
   } catch {
     return iso;
@@ -26,6 +27,7 @@ export function formatShortDate(iso: string): string {
       day: "2-digit",
       month: "short",
       year: "numeric",
+      timeZone: "Asia/Kolkata",
     }).format(new Date(iso));
   } catch {
     return iso;

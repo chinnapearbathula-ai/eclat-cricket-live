@@ -14,6 +14,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useRealtimeMatch } from "./RealtimeMatchProvider";
 import {
   hasSpokenInSession,
   isSpeechSynthesisSupported,
@@ -111,6 +112,8 @@ export function TeluguCommentaryPanel({
   const [speechSupported, setSpeechSupported] = useState<boolean>(true);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [isPaused, setIsPaused] = useState<boolean>(false);
+
+  const { latestTeluguEntry, lastBallBroadcastAt } = useRealtimeMatch();
 
   const commentaryOnRef = useRef(commentaryOn);
   const voiceOnRef = useRef(voiceOn);
@@ -295,7 +298,37 @@ export function TeluguCommentaryPanel({
     void fetchCommentary(true);
   }, [fetchCommentary]);
 
-  // Realtime subscription when user Commentary is ON
+  // Consume Telugu commentary & ball broadcast events forwarded from RealtimeMatchProvider
+  useEffect(() => {
+    if (!commentaryOnRef.current || !latestTeluguEntry) return;
+    setGenerating(false);
+    if (genTimerRef.current) clearTimeout(genTimerRef.current);
+    setHistory((prev) => {
+      const exists = prev.some((p) => p.id === latestTeluguEntry.id);
+      if (exists) {
+        return prev.map((p) =>
+          p.id === latestTeluguEntry.id ? latestTeluguEntry : p
+        );
+      }
+      return [latestTeluguEntry, ...prev].slice(0, 60);
+    });
+    if (!seenIdsRef.current.has(latestTeluguEntry.id)) {
+      seenIdsRef.current.add(latestTeluguEntry.id);
+      speakIfEligible(latestTeluguEntry);
+    }
+  }, [latestTeluguEntry, speakIfEligible]);
+
+  useEffect(() => {
+    if (!commentaryOnRef.current || lastBallBroadcastAt === 0) return;
+    setGenerating(true);
+    if (genTimerRef.current) clearTimeout(genTimerRef.current);
+    genTimerRef.current = setTimeout(() => {
+      setGenerating(false);
+      void fetchCommentary(false);
+    }, 2200);
+  }, [lastBallBroadcastAt, fetchCommentary]);
+
+  // Realtime DB subscription + active fallback sync when user Commentary is ON
   useEffect(() => {
     if (!commentaryOn) {
       stopTeluguSpeech();
@@ -306,80 +339,34 @@ export function TeluguCommentaryPanel({
     }
 
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) return;
-
     const channel = supabase
-      .channel(`telugu-comm-${matchId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "telugu_commentary_history",
-          filter: `match_id=eq.${matchId}`,
-        },
-        () => {
-          void fetchCommentary(false);
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "telugu_commentary_settings",
-        },
-        () => {
-          void fetchCommentary(false);
-        }
-      )
-      .subscribe();
-
-    // Listen to match broadcast channel for sub-second AI commentary updates
-    const matchChannel = supabase
-      .channel(`match-live-${matchId}-telugu`, {
-        config: { broadcast: { self: false } },
-      });
-
-    // Also attach directly to match-live-${matchId} topic via broadcast listener
-    const topicChannel = supabase
-      .channel(`match-live-${matchId}`)
-      .on("broadcast", { event: "match_update" }, (msg) => {
-        if (!commentaryOnRef.current) return;
-        const payload = msg.payload as {
-          type?: string;
-          entry?: TeluguCommentaryEntry;
-        };
-        if (payload?.type === "telugu_commentary" && payload.entry) {
-          const entry = payload.entry;
-          setGenerating(false);
-          if (genTimerRef.current) clearTimeout(genTimerRef.current);
-          setHistory((prev) => {
-            const exists = prev.some((p) => p.id === entry.id);
-            if (exists) {
-              return prev.map((p) => (p.id === entry.id ? entry : p));
+      ? supabase
+          .channel(`telugu-comm-${matchId}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "telugu_commentary_history",
+              filter: `match_id=eq.${matchId}`,
+            },
+            () => {
+              void fetchCommentary(false);
             }
-            return [entry, ...prev].slice(0, 60);
-          });
-          if (!seenIdsRef.current.has(entry.id)) {
-            seenIdsRef.current.add(entry.id);
-            speakIfEligible(entry);
-          }
-        } else if (payload?.type === "ball_insert") {
-          setGenerating(true);
-          if (genTimerRef.current) clearTimeout(genTimerRef.current);
-          genTimerRef.current = setTimeout(() => {
-            setGenerating(false);
-            void fetchCommentary(false);
-          }, 3500);
-        } else if (
-          payload?.type === "ball_undo" ||
-          payload?.type === "ball_edit"
-        ) {
-          void fetchCommentary(false);
-        }
-      })
-      .subscribe();
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "UPDATE",
+              schema: "public",
+              table: "telugu_commentary_settings",
+            },
+            () => {
+              void fetchCommentary(false);
+            }
+          )
+          .subscribe()
+      : null;
 
     // Lightweight active sync fallback while match is live
     const pollId = setInterval(() => {
@@ -395,11 +382,11 @@ export function TeluguCommentaryPanel({
     return () => {
       clearInterval(pollId);
       if (genTimerRef.current) clearTimeout(genTimerRef.current);
-      supabase.removeChannel(channel);
-      supabase.removeChannel(matchChannel);
-      supabase.removeChannel(topicChannel);
+      if (supabase && channel) {
+        supabase.removeChannel(channel);
+      }
     };
-  }, [commentaryOn, matchId, matchStatus, fetchCommentary, speakIfEligible]);
+  }, [commentaryOn, matchId, matchStatus, fetchCommentary]);
 
   function handleToggleCommentary() {
     const next = !commentaryOn;
