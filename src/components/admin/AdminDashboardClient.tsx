@@ -45,6 +45,7 @@ export function AdminDashboardClient({
   const [busy, setBusy] = useState(false);
 
   // Team Form
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [teamName, setTeamName] = useState("");
   const [teamShort, setTeamShort] = useState("");
   const [teamDept, setTeamDept] = useState("");
@@ -111,10 +112,12 @@ export function AdminDashboardClient({
     setError(null);
     setFeedback(null);
     try {
+      const isEdit = Boolean(editingTeamId);
       const res = await fetch("/api/admin/teams", {
-        method: "POST",
+        method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(isEdit ? { id: editingTeamId } : {}),
           name: teamName,
           short_name: teamShort,
           department: teamDept || null,
@@ -122,26 +125,55 @@ export function AdminDashboardClient({
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to create team");
+      if (!res.ok) throw new Error(json.error || "Failed to save team");
+      setEditingTeamId(null);
       setTeamName("");
       setTeamShort("");
       setTeamDept("");
-      setFeedback(`Team "${json.team.name}" created.`);
+      setTeamColor("#D4AF37");
+      setFeedback(
+        isEdit
+          ? `Team "${json.team.name}" updated.`
+          : `Team "${json.team.name}" created.`
+      );
       await reloadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error creating team");
+      setError(err instanceof Error ? err.message : "Error saving team");
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleDeleteTeam(id: string) {
-    if (!confirm("Delete this team?")) return;
+  async function handleDeleteTeam(team: Team) {
+    const teamPlayersCount = players.filter((p) => p.team_id === team.id).length;
+    const teamMatchesCount = matches.filter(
+      (m) => m.team_a_id === team.id || m.team_b_id === team.id
+    ).length;
+    const msg =
+      teamPlayersCount > 0 || teamMatchesCount > 0
+        ? `Completely delete "${team.name}", along with ${teamPlayersCount} player(s) and ${teamMatchesCount} match(es) (including all scores and scorecards)? This cannot be undone.`
+        : `Delete team "${team.name}"?`;
+    if (!confirm(msg)) return;
     setBusy(true);
     setError(null);
+    setFeedback(null);
     try {
-      const res = await fetch(`/api/admin/teams?id=${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error((await res.json()).error);
+      const res = await fetch(
+        `/api/admin/teams?id=${team.id}&cascade=true`,
+        { method: "DELETE" }
+      );
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Cannot delete team");
+      if (editingTeamId === team.id) {
+        setEditingTeamId(null);
+        setTeamName("");
+        setTeamShort("");
+        setTeamDept("");
+        setTeamColor("#D4AF37");
+      }
+      setFeedback(
+        `Deleted "${team.name}" (${json.deletedPlayersCount ?? 0} player(s), ${json.deletedMatchesCount ?? 0} match(es) removed).`
+      );
       await reloadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Cannot delete team");
@@ -805,7 +837,7 @@ export function AdminDashboardClient({
             className="space-y-4 rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-5 lg:col-span-4"
           >
             <h2 className="text-sm font-bold uppercase tracking-wider text-[#D4AF37]">
-              Create Team
+              {editingTeamId ? "Edit Team" : "Create Team"}
             </h2>
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-300">
@@ -856,45 +888,91 @@ export function AdminDashboardClient({
                 className="w-full rounded-xl border border-[#1C2B4A] bg-[#050811] px-3 py-2 text-xs text-white"
               />
             </div>
-            <button
-              type="submit"
-              disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-4 py-2.5 text-xs font-bold text-[#050811]"
-            >
-              <Plus className="h-4 w-4" />
-              Create Team
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-4 py-2.5 text-xs font-bold text-[#050811]"
+              >
+                <Plus className="h-4 w-4" />
+                {editingTeamId ? "Save Team" : "Create Team"}
+              </button>
+              {editingTeamId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTeamId(null);
+                    setTeamName("");
+                    setTeamShort("");
+                    setTeamDept("");
+                    setTeamColor("#D4AF37");
+                  }}
+                  className="rounded-xl border border-[#1C2B4A] px-3 py-2.5 text-xs text-slate-300"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:col-span-8">
-            {teams.map((t) => (
-              <div
-                key={t.id}
-                className="flex items-center justify-between rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-4"
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 text-xs font-bold text-white"
-                    style={{ backgroundColor: `${t.primary_color}30` }}
-                  >
-                    {t.short_name}
-                  </span>
-                  <div>
-                    <p className="text-sm font-bold text-white">{t.name}</p>
-                    <p className="text-xs text-slate-400">
-                      {t.department || "ECLAT Squad"}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleDeleteTeam(t.id)}
-                  className="rounded-lg p-2 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+            {teams.length === 0 ? (
+              <div className="rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-8 text-center text-xs text-slate-400 sm:col-span-2">
+                No teams yet. Create your new teams on the left to get started.
               </div>
-            ))}
+            ) : (
+              teams.map((t) => {
+                const tPlayers = players.filter((p) => p.team_id === t.id).length;
+                const tMatches = matches.filter(
+                  (m) => m.team_a_id === t.id || m.team_b_id === t.id
+                ).length;
+                return (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-4"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 text-xs font-bold text-white"
+                        style={{ backgroundColor: `${t.primary_color}30` }}
+                      >
+                        {t.short_name}
+                      </span>
+                      <div>
+                        <p className="text-sm font-bold text-white">{t.name}</p>
+                        <p className="text-xs text-slate-400">
+                          {t.department || "ECLAT Squad"} • {tPlayers} player(s) • {tMatches} match(es)
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTeamId(t.id);
+                          setTeamName(t.name);
+                          setTeamShort(t.short_name);
+                          setTeamDept(t.department ?? "");
+                          setTeamColor(t.primary_color || "#D4AF37");
+                        }}
+                        title="Edit team"
+                        className="rounded-lg p-2 text-slate-400 hover:bg-[#D4AF37]/15 hover:text-[#F6DC82]"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteTeam(t)}
+                        title="Completely delete team and all its players & matches"
+                        className="rounded-lg p-2 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       )}
