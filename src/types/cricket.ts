@@ -347,3 +347,86 @@ export interface FullMatchBundle {
   playersById: Record<string, Player>;
   teamsById: Record<string, Team>;
 }
+
+export type TeluguCommentaryStyle =
+  | "comedy"
+  | "professional"
+  | "mass"
+  | "balanced";
+
+export type TeluguIntensityLevel = "low" | "medium" | "high";
+
+export type TeluguLanguageMode = "telugu_only" | "telugu_english";
+
+export type TeluguCommentaryCategory =
+  | "six"
+  | "four"
+  | "single"
+  | "double"
+  | "triple"
+  | "dot_ball"
+  | "wicket"
+  | "maiden_over"
+  | "wide"
+  | "no_ball"
+  | "bye_leg_bye"
+  | "run_out"
+  | "last_over"
+  | "last_ball_finish"
+  | "match_win"
+  | "match_loss"
+  | "general";
+
+export interface TeluguCommentarySettings {
+  id: string;
+  scope: "global";
+  is_enabled: boolean;
+  match_filter_mode: "all" | "selected";
+  selected_match_ids: string[];
+  disabled_match_ids: string[];
+  style: TeluguCommentaryStyle;
+  comedy_intensity: TeluguIntensityLevel;
+  serious_frequency: TeluguIntensityLevel;
+  player_humour: boolean;
+  situation_humour: boolean;
+  family_safe: boolean;
+  language_mode: TeluguLanguageMode;
+  total_generated: number;
+  ai_requests_count: number;
+  failed_requests_count: number;
+  last_success_at: string | null;
+  last_error_message: string | null;
+  last_provider: string | null;
+  updated_at: string;
+}
+
+export interface TeluguCommentaryEntry {
+  id: string;
+  match_id: string;
+  innings_id: string | null;
+  innings_number: number;
+  over_number: number;
+  ball_number: number;
+  ball_event_id: string | null;
+  event_key: string;
+  striker_id: string | null;
+  bowler_id: string | null;
+  striker_name: string | null;
+  bowler_name: string | null;
+  category: TeluguCommentaryCategory | string;
+  commentary_text: string;
+  style_used: TeluguCommentaryStyle;
+  language_mode: TeluguLanguageMode;
+  provider: string;
+  generation_status: "success" | "fallback" | "failed";
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface UserCommentaryPreferences {
+  visitor_id: string;
+  commentary_enabled: boolean;
+  voice_enabled: boolean;
+  is_muted: boolean;
+  updated_at?: string;
+}

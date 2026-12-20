@@ -19,6 +19,7 @@ import { recomputeInningsState } from "@/lib/cricket/engine";
 import { computeMatchSituation } from "@/lib/cricket/match-situation";
 import { computeMatchAwards } from "@/lib/cricket/awards";
 import { MatchAwardsSection } from "./MatchAwardsSection";
+import { TeluguCommentaryPanel } from "./TeluguCommentaryPanel";
 import { formatMatchDate } from "@/lib/utils";
 
 function formatSyncTime(iso: string): string {
@@ -592,6 +593,15 @@ export function LiveScoreboardClient() {
           </div>
         </div>
       )}
+
+      {/* AI Telugu Commentary Section */}
+      <TeluguCommentaryPanel
+        matchId={match.id}
+        matchName={match.match_name}
+        matchStatus={match.status}
+        oversDisplay={computed?.oversDisplay ?? "0.0"}
+        oversLimit={computed?.oversLimit ?? match.overs_per_innings}
+      />
 
       {/* Ball-by-Ball Commentary */}
       <section className="rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-5">

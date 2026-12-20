@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { getInningsOversLimit } from "@/lib/cricket/engine";
 import { requireAdminApi } from "@/lib/supabase/admin-auth";
@@ -12,6 +12,7 @@ import {
   finalizeMatchResult,
   logAdminAudit,
 } from "@/lib/supabase/match-writer";
+import { generateAndPersistTeluguCommentary } from "@/lib/supabase/telugu-commentary-writer";
 
 const controlSchema = z.discriminatedUnion("action", [
   z.object({
@@ -373,6 +374,20 @@ export async function POST(
       type: "match_control",
       action: payload.action,
     });
+
+    if (payload.action === "finish_match") {
+      after(async () => {
+        try {
+          await generateAndPersistTeluguCommentary({
+            supabase,
+            matchId,
+            outcomeType: "match_win",
+          });
+        } catch {
+          // Non-blocking
+        }
+      });
+    }
 
     return NextResponse.json({ success: true });
   } catch (err) {

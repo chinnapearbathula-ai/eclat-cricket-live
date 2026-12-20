@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Bot,
   CalendarPlus,
   ClipboardList,
   LogOut,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { Match, Player, Team } from "@/types/cricket";
+import { AdminTeluguCommentarySection } from "./AdminTeluguCommentarySection";
 import { formatMatchDate } from "@/lib/utils";
 
 interface AdminDashboardClientProps {
@@ -36,7 +38,9 @@ export function AdminDashboardClient({
   initialMatches,
 }: AdminDashboardClientProps) {
   const router = useRouter();
-  const [tab, setTab] = useState<"matches" | "teams" | "players">("matches");
+  const [tab, setTab] = useState<
+    "matches" | "teams" | "players" | "telugu_commentary"
+  >("matches");
   const [teams, setTeams] = useState<Team[]>(initialTeams);
   const [players, setPlayers] = useState<Player[]>(initialPlayers);
   const [matches, setMatches] = useState<Match[]>(initialMatches);
@@ -359,6 +363,11 @@ export function AdminDashboardClient({
           { id: "matches", label: `Matches (${matches.length})`, icon: CalendarPlus },
           { id: "teams", label: `Teams (${teams.length})`, icon: Users },
           { id: "players", label: `Players (${players.length})`, icon: UserPlus },
+          {
+            id: "telugu_commentary",
+            label: "AI Telugu Commentary",
+            icon: Bot,
+          },
         ].map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -1197,6 +1206,11 @@ export function AdminDashboardClient({
             </div>
           </div>
         </div>
+      )}
+
+      {/* AI TELUGU COMMENTARY MANAGEMENT TAB */}
+      {tab === "telugu_commentary" && (
+        <AdminTeluguCommentarySection matches={matches} players={players} />
       )}
     </div>
   );

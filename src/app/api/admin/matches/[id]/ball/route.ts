@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { buildValidatedBallEvent } from "@/lib/cricket/engine";
 import { requireAdminApi } from "@/lib/supabase/admin-auth";
@@ -12,6 +12,7 @@ import {
   logAdminAudit,
   syncInningsProjections,
 } from "@/lib/supabase/match-writer";
+import { generateAndPersistTeluguCommentary } from "@/lib/supabase/telugu-commentary-writer";
 import type { BallEvent, Match, MatchInnings, Player } from "@/types/cricket";
 
 const submitBallSchema = z.object({
@@ -194,6 +195,20 @@ export async function POST(
       ball: insertedBall,
     });
 
+    after(async () => {
+      try {
+        await generateAndPersistTeluguCommentary({
+          supabase,
+          matchId,
+          inningsId: input.inningsId,
+          ball: insertedBall as BallEvent,
+          outcomeType: "ball",
+        });
+      } catch {
+        // Never disrupt live scoring on commentary error
+      }
+    });
+
     return NextResponse.json({ ball: insertedBall, computed }, { status: 201 });
   } catch (err) {
     return NextResponse.json(
@@ -364,6 +379,11 @@ export async function DELETE(
     .from("ball_events")
     .update({ is_undone: true })
     .eq("id", lastBall.id);
+
+  await supabase
+    .from("telugu_commentary_history")
+    .delete()
+    .eq("ball_event_id", lastBall.id);
 
   // Reopen innings & match if undoing the final ball reopened it (and clear final awards)
   await supabase
