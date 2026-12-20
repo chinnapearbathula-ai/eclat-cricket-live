@@ -62,12 +62,14 @@ export function RealtimeMatchProvider({
   const mountTimestampRef = useRef<number>(Date.now());
   const soundEnabledRef = useRef(false);
   const playersByIdRef = useRef(initialBundle.playersById);
+  const matchStatusRef = useRef(initialBundle.match.status);
 
   const matchId = initialBundle.match.id;
 
   useEffect(() => {
     playersByIdRef.current = bundle.playersById;
-  }, [bundle.playersById]);
+    matchStatusRef.current = bundle.match.status;
+  }, [bundle.playersById, bundle.match.status]);
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
@@ -102,7 +104,7 @@ export function RealtimeMatchProvider({
 
   const refreshNow = useCallback(async () => {
     try {
-      const res = await fetch(`/api/public/matches/${matchId}`, {
+      const res = await fetch(`/api/public/matches/${matchId}?t=${Date.now()}`, {
         cache: "no-store",
       });
       if (!res.ok) return;
@@ -161,7 +163,24 @@ export function RealtimeMatchProvider({
       "partnerships",
     ];
 
-    let channel = supabase.channel(`match-live-${matchId}`);
+    let channel = supabase.channel(`match-live-${matchId}`, {
+      config: { broadcast: { self: false } },
+    });
+
+    // Primary ultra-low-latency broadcast listener (delivers in ~100ms regardless of WALRLS)
+    channel = channel.on(
+      "broadcast",
+      { event: "match_update" },
+      (msg) => {
+        const payload = msg.payload as
+          | { type?: string; ball?: BallEvent }
+          | undefined;
+        if (payload?.type === "ball_insert" && payload.ball?.id) {
+          triggerAnimationForBall(payload.ball);
+        }
+        void refreshNow();
+      }
+    );
 
     // Dedicated instant INSERT listener on ball_events for immediate animations
     channel = channel.on(
@@ -213,10 +232,32 @@ export function RealtimeMatchProvider({
       setConnectionState("reconnecting");
       void refreshNow();
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void refreshNow();
+      }
+    };
     window.addEventListener("online", onOnline);
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+
+    // Resilient fast sync fallback when match is active & tab is visible
+    const pollId = setInterval(() => {
+      if (
+        document.visibilityState === "visible" &&
+        ["live", "innings_break", "paused", "toss"].includes(
+          matchStatusRef.current
+        )
+      ) {
+        void refreshNow();
+      }
+    }, 2500);
 
     return () => {
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(pollId);
       if (debounceRef.current) clearTimeout(debounceRef.current);
       if (animTimerRef.current) clearTimeout(animTimerRef.current);
       supabase.removeChannel(channel);

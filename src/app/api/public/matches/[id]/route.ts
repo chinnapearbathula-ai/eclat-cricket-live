@@ -12,5 +12,12 @@ export async function GET(
   if (!bundle) {
     return NextResponse.json({ error: "Match not found" }, { status: 404 });
   }
-  return NextResponse.json({ bundle });
+  return NextResponse.json(
+    { bundle },
+    {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+      },
+    }
+  );
 }

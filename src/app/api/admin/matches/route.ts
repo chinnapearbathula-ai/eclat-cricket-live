@@ -5,7 +5,10 @@ import {
   createSupabaseServerClient,
   createSupabaseServiceClient,
 } from "@/lib/supabase/server";
-import { logAdminAudit } from "@/lib/supabase/match-writer";
+import {
+  broadcastMatchUpdate,
+  logAdminAudit,
+} from "@/lib/supabase/match-writer";
 
 const createMatchSchema = z
   .object({
@@ -159,6 +162,8 @@ export async function POST(req: Request) {
     details: { match_name: d.match_name, overs: d.overs_per_innings },
   });
 
+  await broadcastMatchUpdate(match.id, { type: "match_created" });
+
   return NextResponse.json({ match }, { status: 201 });
 }
 
@@ -234,6 +239,8 @@ export async function PATCH(req: Request) {
     details: payload,
   });
 
+  await broadcastMatchUpdate(id, { type: "match_updated" });
+
   return NextResponse.json({ match: data });
 }
 
@@ -263,6 +270,8 @@ export async function DELETE(req: Request) {
     entityType: "match",
     entityId: id,
   });
+
+  await broadcastMatchUpdate(id, { type: "match_deleted" });
 
   return NextResponse.json({ success: true });
 }

@@ -7,6 +7,7 @@ import {
   createSupabaseServiceClient,
 } from "@/lib/supabase/server";
 import {
+  broadcastMatchUpdate,
   finalizeMatchResult,
   logAdminAudit,
   syncInningsProjections,
@@ -188,6 +189,11 @@ export async function POST(
       },
     });
 
+    await broadcastMatchUpdate(matchId, {
+      type: "ball_insert",
+      ball: insertedBall,
+    });
+
     return NextResponse.json({ ball: insertedBall, computed }, { status: 201 });
   } catch (err) {
     return NextResponse.json(
@@ -314,6 +320,8 @@ export async function PATCH(
     details: parsed.data,
   });
 
+  await broadcastMatchUpdate(matchId, { type: "ball_edit" });
+
   return NextResponse.json({ computed });
 }
 
@@ -393,6 +401,8 @@ export async function DELETE(
     entityId: lastBall.id,
     details: { inningsId, sequence: lastBall.sequence_number },
   });
+
+  await broadcastMatchUpdate(matchId, { type: "ball_undo" });
 
   return NextResponse.json({ undoneBallId: lastBall.id, computed });
 }

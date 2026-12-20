@@ -403,6 +403,43 @@ export async function finalizeMatchResult(params: {
   return { ...evaluation, awards };
 }
 
+export async function broadcastMatchUpdate(
+  matchId: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) return;
+
+  try {
+    await fetch(`${url}/realtime/v1/api/broadcast`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+      },
+      body: JSON.stringify({
+        messages: [
+          {
+            topic: `match-live-${matchId}`,
+            event: "match_update",
+            payload: { ...payload, matchId, ts: Date.now() },
+          },
+          {
+            topic: "public-matches-feed",
+            event: "feed_update",
+            payload: { matchId, reason: payload.type ?? "update", ts: Date.now() },
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(2500),
+    });
+  } catch {
+    // Non-fatal: active polling fallback still reconciles public views
+  }
+}
+
 export async function logAdminAudit(params: {
   supabase: SupabaseClient;
   actorId: string;

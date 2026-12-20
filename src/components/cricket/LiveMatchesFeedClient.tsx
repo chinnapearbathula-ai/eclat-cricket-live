@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { Match, MatchInnings } from "@/types/cricket";
 import { MatchCard } from "./MatchCard";
@@ -20,7 +19,6 @@ export function LiveMatchesFeedClient({
   initialInningsByMatch,
   mode,
 }: LiveMatchesFeedClientProps) {
-  const router = useRouter();
   const [matches, setMatches] = useState<Match[]>(initialMatches);
   const [inningsByMatch, setInningsByMatch] = useState<
     Record<string, MatchInnings[]>
@@ -28,11 +26,39 @@ export function LiveMatchesFeedClient({
   const [realtimeStatus, setRealtimeStatus] = useState<
     "connected" | "connecting" | "offline"
   >("connecting");
+  const hasLiveMatchesRef = useRef(
+    initialMatches.some((m) =>
+      ["live", "innings_break", "paused", "toss"].includes(m.status)
+    )
+  );
 
   useEffect(() => {
     setMatches(initialMatches);
     setInningsByMatch(initialInningsByMatch);
   }, [initialMatches, initialInningsByMatch]);
+
+  useEffect(() => {
+    hasLiveMatchesRef.current = matches.some((m) =>
+      ["live", "innings_break", "paused", "toss"].includes(m.status)
+    );
+  }, [matches]);
+
+  const fetchFeedNow = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/public/matches?t=${Date.now()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        matches?: Match[];
+        inningsByMatch?: Record<string, MatchInnings[]>;
+      };
+      if (json.matches) setMatches(json.matches);
+      if (json.inningsByMatch) setInningsByMatch(json.inningsByMatch);
+    } catch {
+      // Ignore transient network glitches
+    }
+  }, []);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -43,33 +69,55 @@ export function LiveMatchesFeedClient({
 
     const channel = supabase
       .channel("public-matches-feed")
+      .on("broadcast", { event: "feed_update" }, () => {
+        void fetchFeedNow();
+      })
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "matches" },
         () => {
-          router.refresh();
+          void fetchFeedNow();
         }
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "match_innings" },
         () => {
-          router.refresh();
+          void fetchFeedNow();
         }
       )
       .subscribe((status) => {
-        if (status === "SUBSCRIBED") setRealtimeStatus("connected");
-        else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
+        if (status === "SUBSCRIBED") {
+          setRealtimeStatus("connected");
+          void fetchFeedNow();
+        } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
           setRealtimeStatus("offline");
         } else {
           setRealtimeStatus("connecting");
         }
       });
 
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void fetchFeedNow();
+      }
+    };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+
+    const pollId = setInterval(() => {
+      if (document.visibilityState === "visible" && hasLiveMatchesRef.current) {
+        void fetchFeedNow();
+      }
+    }, 3000);
+
     return () => {
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(pollId);
       supabase.removeChannel(channel);
     };
-  }, [router]);
+  }, [fetchFeedNow]);
 
   const liveMatches = matches.filter((m) =>
     ["live", "innings_break", "paused", "toss"].includes(m.status)

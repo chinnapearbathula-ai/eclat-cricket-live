@@ -134,7 +134,7 @@ export function LiveScorerClient({
   const [editCommentary, setEditCommentary] = useState<string>("");
 
   async function refreshBundle() {
-    const res = await fetch(`/api/public/matches/${match.id}`, {
+    const res = await fetch(`/api/public/matches/${match.id}?t=${Date.now()}`, {
       cache: "no-store",
     });
     if (res.ok) {

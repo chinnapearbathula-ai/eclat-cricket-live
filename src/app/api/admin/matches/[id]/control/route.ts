@@ -8,6 +8,7 @@ import {
   createSupabaseServiceClient,
 } from "@/lib/supabase/server";
 import {
+  broadcastMatchUpdate,
   finalizeMatchResult,
   logAdminAudit,
 } from "@/lib/supabase/match-writer";
@@ -366,6 +367,11 @@ export async function POST(
       entityType: "match",
       entityId: matchId,
       details: payload as Record<string, unknown>,
+    });
+
+    await broadcastMatchUpdate(matchId, {
+      type: "match_control",
+      action: payload.action,
     });
 
     return NextResponse.json({ success: true });
