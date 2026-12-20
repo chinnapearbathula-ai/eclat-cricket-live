@@ -17,6 +17,8 @@ import {
 import { useRealtimeMatch } from "./RealtimeMatchProvider";
 import { recomputeInningsState } from "@/lib/cricket/engine";
 import { computeMatchSituation } from "@/lib/cricket/match-situation";
+import { computeMatchAwards } from "@/lib/cricket/awards";
+import { MatchAwardsSection } from "./MatchAwardsSection";
 import { formatMatchDate } from "@/lib/utils";
 
 function formatSyncTime(iso: string): string {
@@ -46,6 +48,15 @@ export function LiveScoreboardClient() {
     innings.find((i) => i.innings_number === match.current_innings_number) ??
     innings[innings.length - 1] ??
     null;
+
+  const awards = computeMatchAwards({
+    match,
+    innings,
+    playingXI,
+    ballEvents,
+    playersById,
+    teamsById,
+  });
 
   const activeBalls = activeInnings
     ? ballEvents.filter((b) => b.innings_id === activeInnings.id)
@@ -352,6 +363,8 @@ export function LiveScoreboardClient() {
           </span>
         </div>
       </section>
+
+      {awards && <MatchAwardsSection awards={awards} />}
 
       {/* Live Batters, Bowler, Current Over & Recent Six Balls */}
       {activeInnings && computed && (

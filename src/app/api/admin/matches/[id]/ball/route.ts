@@ -211,6 +211,26 @@ export async function PATCH(
     inningsId: z.string().uuid(),
     runsOffBat: z.number().int().min(0).max(10).optional(),
     extraRuns: z.number().int().min(0).max(20).optional(),
+    isWicket: z.boolean().optional(),
+    dismissalType: z
+      .enum([
+        "bowled",
+        "caught",
+        "lbw",
+        "run_out",
+        "stumped",
+        "hit_wicket",
+        "retired_out",
+        "retired_hurt",
+        "obstructing_field",
+        "timed_out",
+        "hit_twice",
+        "handled_ball",
+      ])
+      .nullable()
+      .optional(),
+    dismissedPlayerId: z.string().uuid().nullable().optional(),
+    fielderId: z.string().uuid().nullable().optional(),
     commentary: z.string().max(300).optional(),
   });
   const parsed = schema.safeParse(body);
@@ -238,6 +258,20 @@ export async function PATCH(
   const nextBat = parsed.data.runsOffBat ?? ball.runs_off_bat;
   const nextExtra = parsed.data.extraRuns ?? ball.extra_runs;
   const nextTotal = nextBat + nextExtra + (ball.secondary_extra_runs ?? 0);
+  const nextIsWicket = parsed.data.isWicket ?? ball.is_wicket;
+  const nextDismissalType = nextIsWicket
+    ? (parsed.data.dismissalType ?? ball.dismissal_type)
+    : null;
+  const nextDismissedId = nextIsWicket
+    ? (parsed.data.dismissedPlayerId !== undefined
+        ? parsed.data.dismissedPlayerId
+        : ball.dismissed_player_id)
+    : null;
+  const nextFielderId = nextIsWicket
+    ? (parsed.data.fielderId !== undefined
+        ? parsed.data.fielderId
+        : ball.fielder_id)
+    : null;
 
   await supabase
     .from("ball_events")
@@ -247,6 +281,10 @@ export async function PATCH(
       total_runs: nextTotal,
       is_boundary_four: nextBat === 4,
       is_boundary_six: nextBat === 6,
+      is_wicket: nextIsWicket,
+      dismissal_type: nextDismissalType,
+      dismissed_player_id: nextDismissedId,
+      fielder_id: nextFielderId,
       ...(parsed.data.commentary ? { commentary: parsed.data.commentary } : {}),
     })
     .eq("id", ball.id);
@@ -256,6 +294,16 @@ export async function PATCH(
     matchId,
     inningsId: parsed.data.inningsId,
   });
+
+  // Automatically recalculate final result and all 3 T10 awards if match is completed
+  const { data: matchStatusRow } = await supabase
+    .from("matches")
+    .select("status")
+    .eq("id", matchId)
+    .single();
+  if (matchStatusRow?.status === "completed") {
+    await finalizeMatchResult({ supabase, matchId });
+  }
 
   await logAdminAudit({
     supabase,
@@ -309,14 +357,25 @@ export async function DELETE(
     .update({ is_undone: true })
     .eq("id", lastBall.id);
 
-  // Reopen innings & match if undoing the final ball reopened it
+  // Reopen innings & match if undoing the final ball reopened it (and clear final awards)
   await supabase
     .from("match_innings")
     .update({ status: "live", completed_at: null })
     .eq("id", inningsId);
   await supabase
     .from("matches")
-    .update({ status: "live", completed_at: null })
+    .update({
+      status: "live",
+      completed_at: null,
+      winner_team_id: null,
+      win_margin_type: null,
+      win_margin_value: null,
+      result_summary: null,
+      player_of_match_id: null,
+      best_batsman_id: null,
+      best_bowler_id: null,
+      awards_summary: null,
+    })
     .eq("id", matchId)
     .in("status", ["innings_break", "completed"]);
 

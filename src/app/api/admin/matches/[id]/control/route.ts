@@ -66,6 +66,9 @@ const controlSchema = z.discriminatedUnion("action", [
     player_of_match_id: z.string().uuid().nullable().optional(),
   }),
   z.object({
+    action: z.literal("reopen_match"),
+  }),
+  z.object({
     action: z.literal("abandon_match"),
     reason: z.string().trim().max(200).optional(),
   }),
@@ -147,6 +150,9 @@ export async function POST(
         }));
         const { error } = await supabase.from("playing_xi").insert(rows);
         if (error) throw new Error(error.message);
+      }
+      if (match.status === "completed") {
+        await finalizeMatchResult({ supabase, matchId });
       }
     } else if (payload.action === "start_match") {
       const battingTeamId =
@@ -314,6 +320,33 @@ export async function POST(
         matchId,
         playerOfMatchId: payload.player_of_match_id,
       });
+    } else if (payload.action === "reopen_match") {
+      await supabase
+        .from("match_innings")
+        .update({ status: "live", completed_at: null })
+        .eq("match_id", matchId)
+        .eq("innings_number", match.current_innings_number);
+
+      await supabase
+        .from("matches")
+        .update({
+          status: "live",
+          completed_at: null,
+          winner_team_id: null,
+          win_margin_type: null,
+          win_margin_value: null,
+          result_summary: null,
+          player_of_match_id: null,
+          best_batsman_id: null,
+          best_bowler_id: null,
+          awards_summary: null,
+        })
+        .eq("id", matchId);
+
+      await supabase
+        .from("fixtures")
+        .update({ status: "live" })
+        .eq("match_id", matchId);
     } else if (payload.action === "abandon_match") {
       await supabase
         .from("matches")

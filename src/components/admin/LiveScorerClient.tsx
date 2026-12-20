@@ -25,6 +25,8 @@ import {
   recomputeInningsState,
 } from "@/lib/cricket/engine";
 import { computeMatchSituation } from "@/lib/cricket/match-situation";
+import { computeMatchAwards } from "@/lib/cricket/awards";
+import { MatchAwardsSection } from "@/components/cricket/MatchAwardsSection";
 import { LbwDecisionModal } from "./LbwDecisionModal";
 
 interface LiveScorerClientProps {
@@ -121,11 +123,14 @@ export function LiveScorerClient({
   const [fielderId, setFielderId] = useState<string>("");
   const [showLbwModal, setShowLbwModal] = useState(false);
   const [pendingLbwBatRuns, setPendingLbwBatRuns] = useState(0);
-  const [potmId, setPotmId] = useState<string>(match.player_of_match_id ?? "");
   const [customCommentary, setCustomCommentary] = useState<string>("");
   const [editingBallId, setEditingBallId] = useState<string | null>(null);
   const [editBatRuns, setEditBatRuns] = useState<number>(0);
   const [editExtraRuns, setEditExtraRuns] = useState<number>(0);
+  const [editIsWicket, setEditIsWicket] = useState<boolean>(false);
+  const [editDismissalType, setEditDismissalType] =
+    useState<DismissalType | "">("");
+  const [editFielderId, setEditFielderId] = useState<string>("");
   const [editCommentary, setEditCommentary] = useState<string>("");
 
   async function refreshBundle() {
@@ -304,6 +309,9 @@ export function LiveScorerClient({
           inningsId: activeInnings.id,
           runsOffBat: editBatRuns,
           extraRuns: editExtraRuns,
+          isWicket: editIsWicket,
+          dismissalType: editIsWicket ? editDismissalType || null : null,
+          fielderId: editIsWicket && editFielderId ? editFielderId : null,
           commentary: editCommentary,
         }),
       });
@@ -506,36 +514,49 @@ export function LiveScorerClient({
               )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-[#1C2B4A] pt-3">
-            <select
-              value={potmId}
-              onChange={(e) => setPotmId(e.target.value)}
-              className="flex-1 rounded-xl border border-[#1C2B4A] bg-[#050811] px-3 py-2 text-xs text-white"
-            >
-              <option value="">Select Player of the Match (optional)</option>
-              {[...allTeamAPlayers, ...allTeamBPlayers].map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name} ({p.employee_id})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void sendControl(
-                  {
-                    action: "finish_match",
-                    player_of_match_id: potmId || null,
-                  },
-                  "Match completed and final scorecard published!"
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4AF37] bg-[#D4AF37]/20 px-4 py-2 text-xs font-bold text-[#F6DC82]"
-            >
-              <Flag className="h-3.5 w-3.5" />
-              Finish Match
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1C2B4A] pt-3">
+            <p className="text-[11px] text-slate-400">
+              Finishing automatically calculates T10{" "}
+              <span className="font-semibold text-[#F6DC82]">
+                Player of the Match, Best Batsman &amp; Best Bowler
+              </span>{" "}
+              across all innings.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {match.status === "completed" ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void sendControl(
+                      { action: "reopen_match" },
+                      "Match reopened for editing."
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 py-2 text-xs font-bold text-amber-200"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reopen Match
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void sendControl(
+                      {
+                        action: "finish_match",
+                      },
+                      "Match completed, T10 Player Awards calculated, and final scorecard published!"
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4AF37] bg-[#D4AF37]/20 px-4 py-2 text-xs font-bold text-[#F6DC82]"
+                >
+                  <Flag className="h-3.5 w-3.5" />
+                  Finish Match
+                </button>
+              )}
+            </div>
           </div>
         </section>
 
@@ -1001,6 +1022,9 @@ export function LiveScorerClient({
                           setEditingBallId(b.id);
                           setEditBatRuns(b.runs_off_bat);
                           setEditExtraRuns(b.extra_runs);
+                          setEditIsWicket(b.is_wicket);
+                          setEditDismissalType(b.dismissal_type ?? "caught");
+                          setEditFielderId(b.fielder_id ?? "");
                           setEditCommentary(b.commentary);
                         }}
                         className="rounded-lg border border-[#1C2B4A] bg-[#131E36] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-[#D4AF37]/50"
@@ -1052,6 +1076,64 @@ export function LiveScorerClient({
                       className="w-full rounded-lg border border-[#1C2B4A] bg-[#0B1221] px-2.5 py-1.5 text-xs text-white"
                     />
                   </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="edit-wicket-toggle"
+                      type="checkbox"
+                      checked={editIsWicket}
+                      onChange={(e) => setEditIsWicket(e.target.checked)}
+                      className="h-4 w-4 accent-[#D4AF37]"
+                    />
+                    <label
+                      htmlFor="edit-wicket-toggle"
+                      className="text-xs font-semibold text-rose-300"
+                    >
+                      Wicket
+                    </label>
+                  </div>
+                  {editIsWicket && (
+                    <>
+                      <div>
+                        <label className="mb-1 block text-[11px] text-slate-400">
+                          Dismissal Type
+                        </label>
+                        <select
+                          value={editDismissalType}
+                          onChange={(e) =>
+                            setEditDismissalType(
+                              e.target.value as DismissalType
+                            )
+                          }
+                          className="w-full rounded-lg border border-[#1C2B4A] bg-[#0B1221] px-2.5 py-1.5 text-xs text-white"
+                        >
+                          <option value="bowled">Bowled</option>
+                          <option value="caught">Caught</option>
+                          <option value="lbw">LBW</option>
+                          <option value="run_out">Run Out</option>
+                          <option value="stumped">Stumped</option>
+                          <option value="hit_wicket">Hit Wicket</option>
+                          <option value="retired_out">Retired Out</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="mb-1 block text-[11px] text-slate-400">
+                          Fielder / Keeper
+                        </label>
+                        <select
+                          value={editFielderId}
+                          onChange={(e) => setEditFielderId(e.target.value)}
+                          className="w-full rounded-lg border border-[#1C2B4A] bg-[#0B1221] px-2.5 py-1.5 text-xs text-white"
+                        >
+                          <option value="">None / Direct</option>
+                          {bowlingPlayers.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.full_name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
+                  )}
                   <div className="flex gap-2 sm:col-span-4">
                     <button
                       type="submit"
@@ -1073,6 +1155,19 @@ export function LiveScorerClient({
             </div>
           )}
         </section>
+      )}
+
+      {match.status === "completed" && (
+        <MatchAwardsSection
+          awards={computeMatchAwards({
+            match,
+            innings: bundle.innings,
+            playingXI: bundle.playingXI,
+            ballEvents: bundle.ballEvents,
+            playersById,
+            teamsById: bundle.teamsById,
+          })}
+        />
       )}
 
       {showLbwModal && (

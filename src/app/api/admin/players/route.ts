@@ -18,6 +18,7 @@ const playerSchema = z.object({
     .enum(["Batter", "Bowler", "All-rounder", "Wicketkeeper"])
     .default("All-rounder"),
   jersey_number: z.number().int().min(0).max(999).nullable().optional(),
+  photo_url: z.string().trim().max(500).nullable().optional(),
 });
 
 export async function GET() {
@@ -68,6 +69,7 @@ export async function POST(req: Request) {
       bowling_style: parsed.data.bowling_style,
       playing_role: parsed.data.playing_role,
       jersey_number: parsed.data.jersey_number ?? null,
+      photo_url: parsed.data.photo_url || null,
     })
     .select("*")
     .single();

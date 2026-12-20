@@ -5,7 +5,15 @@ import {
   getTeamPlayersCount,
   recomputeInningsState,
 } from "@/lib/cricket/engine";
-import type { BallEvent, Match, MatchInnings, Player } from "@/types/cricket";
+import { computeMatchAwards } from "@/lib/cricket/awards";
+import type {
+  BallEvent,
+  Match,
+  MatchInnings,
+  Player,
+  PlayingXIEntry,
+  Team,
+} from "@/types/cricket";
 
 /**
  * Replays all active ball events for an innings and synchronizes:
@@ -303,25 +311,71 @@ export async function finalizeMatchResult(params: {
   const { data: matchRow } = await supabase
     .from("matches")
     .select(
-      "*, team_a:teams!matches_team_a_id_fkey(name), team_b:teams!matches_team_b_id_fkey(name)"
+      "*, team_a:teams!matches_team_a_id_fkey(*), team_b:teams!matches_team_b_id_fkey(*)"
     )
     .eq("id", matchId)
     .single();
 
   if (!matchRow) throw new Error("Match not found");
 
-  const { data: inningsRows } = await supabase
-    .from("match_innings")
-    .select("*")
-    .eq("match_id", matchId)
-    .order("innings_number", { ascending: true });
+  const [
+    { data: inningsRows },
+    { data: playingXIRows },
+    { data: ballRows },
+    { data: playerRows },
+  ] = await Promise.all([
+    supabase
+      .from("match_innings")
+      .select("*")
+      .eq("match_id", matchId)
+      .order("innings_number", { ascending: true }),
+    supabase.from("playing_xi").select("*").eq("match_id", matchId),
+    supabase
+      .from("ball_events")
+      .select("*")
+      .eq("match_id", matchId)
+      .eq("is_undone", false)
+      .order("sequence_number", { ascending: true }),
+    supabase
+      .from("players")
+      .select("*")
+      .in("team_id", [matchRow.team_a_id, matchRow.team_b_id]),
+  ]);
+
+  const matchObj = { ...(matchRow as Match), status: "completed" as const };
+  const inningsList = (inningsRows ?? []) as MatchInnings[];
 
   const evaluation = evaluateMatchResult({
-    match: matchRow as Match,
-    innings: (inningsRows ?? []) as MatchInnings[],
-    teamAName: (matchRow as { team_a?: { name?: string } }).team_a?.name ?? "Team A",
-    teamBName: (matchRow as { team_b?: { name?: string } }).team_b?.name ?? "Team B",
+    match: matchObj,
+    innings: inningsList,
+    teamAName: matchObj.team_a?.name ?? "Team A",
+    teamBName: matchObj.team_b?.name ?? "Team B",
   });
+
+  const playersById: Record<string, Player> = {};
+  for (const p of (playerRows ?? []) as Player[]) {
+    playersById[p.id] = p;
+  }
+  const teamsById: Record<string, Team> = {};
+  if (matchObj.team_a) teamsById[matchObj.team_a.id] = matchObj.team_a;
+  if (matchObj.team_b) teamsById[matchObj.team_b.id] = matchObj.team_b;
+
+  const awards = computeMatchAwards({
+    match: matchObj,
+    innings: inningsList,
+    playingXI: (playingXIRows ?? []) as PlayingXIEntry[],
+    ballEvents: (ballRows ?? []) as BallEvent[],
+    playersById,
+    teamsById,
+    requireCompleted: true,
+  });
+
+  const autoPotmId =
+    awards?.playerOfTheMatch.winners[0]?.playerId ?? playerOfMatchId ?? null;
+  const autoBestBatsmanId =
+    awards?.bestBatsman.winners[0]?.playerId ?? null;
+  const autoBestBowlerId =
+    awards?.bestBowler.winners[0]?.playerId ?? null;
 
   await supabase
     .from("matches")
@@ -331,8 +385,11 @@ export async function finalizeMatchResult(params: {
       win_margin_type: evaluation.winMarginType,
       win_margin_value: evaluation.winMarginValue,
       result_summary: evaluation.resultSummary,
-      player_of_match_id: playerOfMatchId ?? matchRow.player_of_match_id ?? null,
-      completed_at: new Date().toISOString(),
+      player_of_match_id: autoPotmId,
+      best_batsman_id: autoBestBatsmanId,
+      best_bowler_id: autoBestBowlerId,
+      awards_summary: awards,
+      completed_at: matchRow.completed_at ?? new Date().toISOString(),
     })
     .eq("id", matchId);
 
@@ -343,7 +400,7 @@ export async function finalizeMatchResult(params: {
 
   await recomputePointsTable(supabase, matchRow.tournament_id);
 
-  return evaluation;
+  return { ...evaluation, awards };
 }
 
 export async function logAdminAudit(params: {

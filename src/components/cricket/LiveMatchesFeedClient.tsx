@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { Match, MatchInnings } from "@/types/cricket";
 import { MatchCard } from "./MatchCard";
+import { MatchAwardsSection } from "./MatchAwardsSection";
 import { EmptyEventState } from "./EmptyEventState";
 import { Radio } from "lucide-react";
 
@@ -142,9 +143,58 @@ export function LiveMatchesFeedClient({
     );
   }
 
-  if (mode === "completed" || mode === "results") {
+  if (mode === "results") {
+    return (
+      <section className="space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#1C2B4A] pb-3">
+          <div>
+            <h2 className="text-xl font-bold text-white">
+              Official Match Results
+            </h2>
+            <p className="text-xs text-slate-400">
+              Final results, scorecards, and automatic T10 Player Awards
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1C2B4A] bg-[#0B1221] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+            <Radio
+              className={`h-3 w-3 ${
+                realtimeStatus === "connected"
+                  ? "text-emerald-400"
+                  : "text-amber-400"
+              }`}
+            />
+            {realtimeStatus === "connected" ? "Live Sync Active" : "Auto Sync"}
+          </span>
+        </div>
+
+        {completedMatches.length === 0 ? (
+          <div className="rounded-2xl border border-[#1C2B4A] bg-[#0B1221] p-8 text-center">
+            <p className="text-sm font-medium text-slate-300">
+              No matches have been completed yet.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-8">
+            {completedMatches.map((m) => (
+              <div key={m.id} className="space-y-4">
+                <MatchCard
+                  match={m}
+                  innings={inningsByMatch[m.id] ?? []}
+                />
+                {m.awards_summary && (
+                  <MatchAwardsSection awards={m.awards_summary} compact />
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  if (mode === "completed") {
     return renderSection(
-      mode === "results" ? "Official Match Results" : "Completed Matches",
+      "Completed Matches",
       "Final results, scorecards, and Player of the Match honors",
       completedMatches,
       "No matches have been completed yet."

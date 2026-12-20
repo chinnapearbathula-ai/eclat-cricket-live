@@ -68,6 +68,7 @@ export interface Player {
   bowling_style: string;
   playing_role: "Batter" | "Bowler" | "All-rounder" | "Wicketkeeper";
   jersey_number: number | null;
+  photo_url?: string | null;
   is_active: boolean;
   created_at?: string;
 }
@@ -110,6 +111,9 @@ export interface Match {
   win_margin_type: "runs" | "wickets" | "tie" | "no_result" | "abandoned" | "draw" | null;
   win_margin_value: number | null;
   player_of_match_id: string | null;
+  best_batsman_id?: string | null;
+  best_bowler_id?: string | null;
+  awards_summary?: MatchAwardsSummary | null;
   is_published: boolean;
   started_at: string | null;
   completed_at: string | null;
@@ -292,6 +296,43 @@ export interface PointsTableRow {
   balls_bowled: number;
   net_run_rate: number;
   team?: Team;
+}
+
+export interface AwardWinnerEntry {
+  playerId: string;
+  playerName: string;
+  teamId: string | null;
+  teamName: string;
+  photoUrl: string | null;
+  totalPoints: number;
+  battingPoints: number;
+  bowlingPoints: number;
+  fieldingPoints: number;
+  runs: number;
+  boundaries: number;
+  sixes: number;
+  wickets: number;
+  legalBalls: number;
+  oversDisplay: string;
+  maidens: number;
+  catches: number;
+  stumpings: number;
+  runOuts: number;
+}
+
+export interface AwardCategoryResult {
+  winners: AwardWinnerEntry[];
+  isJoint: boolean;
+}
+
+export interface MatchAwardsSummary {
+  matchId: string;
+  matchFormat: "two_innings" | "four_innings";
+  inningsCount: number;
+  playerOfTheMatch: AwardCategoryResult;
+  bestBatsman: AwardCategoryResult;
+  bestBowler: AwardCategoryResult;
+  allPlayers: AwardWinnerEntry[];
 }
 
 export interface FullMatchBundle {

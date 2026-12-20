@@ -58,6 +58,7 @@ export function AdminDashboardClient({
   const [bowlingStyle, setBowlingStyle] = useState("Right-arm medium");
   const [playingRole, setPlayingRole] = useState<Player["playing_role"]>("All-rounder");
   const [jerseyNumber, setJerseyNumber] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
 
   // Match Form
@@ -168,6 +169,7 @@ export function AdminDashboardClient({
           bowling_style: bowlingStyle,
           playing_role: playingRole,
           jersey_number: jerseyNumber ? Number(jerseyNumber) : null,
+          photo_url: photoUrl.trim() ? photoUrl.trim() : null,
         }),
       });
       const json = await res.json();
@@ -176,6 +178,7 @@ export function AdminDashboardClient({
       setPlayerName("");
       setEmployeeId("");
       setJerseyNumber("");
+      setPhotoUrl("");
       setFeedback(
         isEdit
           ? `Updated player ${json.player.full_name}.`
@@ -1010,6 +1013,18 @@ export function AdminDashboardClient({
                 </select>
               </div>
             </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-300">
+                Photo URL (optional)
+              </label>
+              <input
+                type="url"
+                value={photoUrl}
+                onChange={(e) => setPhotoUrl(e.target.value)}
+                placeholder="https://example.com/player-photo.jpg"
+                className="w-full rounded-xl border border-[#1C2B4A] bg-[#050811] px-3 py-2 text-xs text-white"
+              />
+            </div>
             <div className="flex gap-2">
               <button
                 type="submit"
@@ -1027,6 +1042,7 @@ export function AdminDashboardClient({
                     setPlayerName("");
                     setEmployeeId("");
                     setJerseyNumber("");
+                    setPhotoUrl("");
                   }}
                   className="rounded-xl border border-[#1C2B4A] px-3 py-2.5 text-xs text-slate-300"
                 >
@@ -1079,6 +1095,7 @@ export function AdminDashboardClient({
                               setJerseyNumber(
                                 p.jersey_number ? String(p.jersey_number) : ""
                               );
+                              setPhotoUrl(p.photo_url ?? "");
                             }}
                             className="rounded-lg p-1.5 text-slate-400 hover:bg-[#D4AF37]/15 hover:text-[#F6DC82]"
                             title="Edit player"

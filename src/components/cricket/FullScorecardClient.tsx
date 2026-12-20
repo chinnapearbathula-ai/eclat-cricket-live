@@ -9,6 +9,8 @@ import {
   recomputeInningsState,
 } from "@/lib/cricket/engine";
 import { computeMatchSituation } from "@/lib/cricket/match-situation";
+import { computeMatchAwards } from "@/lib/cricket/awards";
+import { MatchAwardsSection } from "./MatchAwardsSection";
 import { formatMatchDate } from "@/lib/utils";
 
 interface FullScorecardClientProps {
@@ -19,7 +21,8 @@ export function FullScorecardClient({
   isAdminView = false,
 }: FullScorecardClientProps) {
   const { bundle, connectionState } = useRealtimeMatch();
-  const { match, innings, ballEvents, playersById, teamsById } = bundle;
+  const { match, innings, playingXI, ballEvents, playersById, teamsById } =
+    bundle;
   const [selectedInningsId, setSelectedInningsId] = useState<string>(
     innings.find((i) => i.innings_number === match.current_innings_number)?.id ??
       innings[0]?.id ??
@@ -31,6 +34,15 @@ export function FullScorecardClient({
     innings.find((i) => i.innings_number === match.current_innings_number) ??
     innings[0] ??
     null;
+
+  const awards = computeMatchAwards({
+    match,
+    innings,
+    playingXI,
+    ballEvents,
+    playersById,
+    teamsById,
+  });
 
   const innBalls = activeInn
     ? ballEvents.filter((b) => b.innings_id === activeInn.id)
@@ -183,6 +195,8 @@ export function FullScorecardClient({
           ))}
         </div>
       </section>
+
+      {awards && <MatchAwardsSection awards={awards} />}
 
       {/* Innings Selector Tabs */}
       {innings.length > 0 && (
